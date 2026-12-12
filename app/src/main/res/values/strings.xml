@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">ProCircuit 26</string>
+    <string name="nav_hub">Хаб</string>
+    <string name="nav_train">Развитие</string>
+    <string name="nav_team">Команда</string>
+    <string name="nav_media">Медиа</string>
+    <string name="nav_tourney">Турниры</string>
+    <string name="action_play_match">Начать матч</string>
+    <string name="action_next_week">Следующая неделя</string>
+    <string name="action_create_career">Начать карьеру</string>
+    <string name="action_continue_career">Продолжить</string>
+    <string name="cd_arena_banner">Киберспортивная арена</string>
+    <string name="cd_player_avatar">Аватар игрока</string>
+    <string name="cd_tactical_radar">Тактический радар матча</string>
+</resources>

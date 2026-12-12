@@ -1,0 +1,6 @@
+{
+  "name": "ProCircuit 26",
+  "description": "Офлайн симулятор карьеры про-игрока в тактический 5v5 шутер с пошаговым тактическим планшетом.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
