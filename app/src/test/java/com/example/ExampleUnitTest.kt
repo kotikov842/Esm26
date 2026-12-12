@@ -1,16 +1,130 @@
 package com.example
 
-import org.junit.Assert.*
+import com.example.data.local.CareerEntity
+import com.example.data.local.LeagueTeamEntity
+import com.example.data.local.TeammateEntity
+import com.example.data.model.PlayerRole
+import com.example.domain.BuyOption
+import com.example.domain.GearBonusCalculator
+import com.example.domain.MatchPhase
+import com.example.domain.MatchViewMode
+import com.example.domain.TacticalMatchEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Example local unit test, which will execute on the development machine (host).
- *
- * See [testing documentation](http://d.android.com/tools/testing).
- */
 class ExampleUnitTest {
-  @Test
-  fun addition_isCorrect() {
-    assertEquals(4, 2 + 2)
-  }
+
+    private fun sampleCareer(ownedGear: String = "mouse_1,mon_1,pc_1,head_1,kb_1,life_1"): CareerEntity =
+        CareerEntity(
+            id = 1L,
+            nickname = "kestrel",
+            fullName = "Максим Орлов",
+            country = "Россия",
+            age = 18,
+            roleName = PlayerRole.AWPER.name,
+            archetypeName = "BALANCED",
+            teamId = "team_spirit",
+            teamName = "Team Spirit",
+            teamTag = "SPIRIT",
+            teamTierLevel = 4,
+            aim = 78,
+            reflex = 82,
+            crosshairPlacement = 76,
+            sprayControl = 72,
+            movement = 74,
+            gameSense = 80,
+            positioning = 79,
+            clutch = 77,
+            utility = 71,
+            communication = 74,
+            consistency = 75,
+            energy = 90,
+            tilt = 10,
+            morale = 80,
+            form = 82,
+            mapMasteryCsv = "mirage:72,inferno:68,nuke:65",
+            ownedEquipmentCsv = ownedGear
+        )
+
+    private fun sampleTeammates(): List<TeammateEntity> = listOf(
+        TeammateEntity(careerId = 1L, nickname = "donk", roleName = "ENTRY", rating = 94, personalityName = "MENTOR"),
+        TeammateEntity(careerId = 1L, nickname = "sh1ro", roleName = "AWPER", rating = 89, personalityName = "MENTOR"),
+        TeammateEntity(careerId = 1L, nickname = "zont1x", roleName = "SUPPORT", rating = 83, personalityName = "GRINDER"),
+        TeammateEntity(careerId = 1L, nickname = "magixx", roleName = "RIFLER", rating = 81, personalityName = "GRINDER")
+    )
+
+    private fun sampleOpponent(): LeagueTeamEntity = LeagueTeamEntity(
+        careerId = 1L,
+        teamId = "navi",
+        name = "NAVI",
+        tag = "NAVI",
+        tierLevel = 4,
+        power = 86,
+        points = 900,
+        wins = 10,
+        losses = 3
+    )
+
+    @Test
+    fun `gear upgrades increase effective aim, reflex, and combat power`() {
+        val baseCareer = sampleCareer("mouse_1,mon_1,pc_1,head_1,kb_1,life_1")
+        val upgradedCareer = sampleCareer("mouse_3,mon_3,pc_3,head_3,kb_3,life_3")
+
+        val baseBonus = GearBonusCalculator.calculate(baseCareer)
+        val upgradedBonus = GearBonusCalculator.calculate(upgradedCareer)
+
+        assertTrue("Upgraded aim bonus should exceed starter", upgradedBonus.aimBonus > baseBonus.aimBonus)
+        assertTrue("Upgraded reflex bonus should exceed starter", upgradedBonus.reflexBonus > baseBonus.reflexBonus)
+        assertTrue(
+            "Effective combat power should rise with pro gear",
+            GearBonusCalculator.effectiveCombatPower(upgradedCareer, "mirage") >
+                GearBonusCalculator.effectiveCombatPower(baseCareer, "mirage")
+        )
+    }
+
+    @Test
+    fun `fast sim mode completes MR12 match with valid CS2 telemetry`() {
+        val match = TacticalMatchEngine.createMatch(
+            career = sampleCareer(),
+            teammates = sampleTeammates(),
+            opponent = sampleOpponent(),
+            viewMode = MatchViewMode.FAST_SIM
+        )
+
+        assertEquals(MatchPhase.MATCH_COMPLETE, match.phase)
+        assertTrue("Winner must reach at least 13 rounds", maxOf(match.playerScore, match.opponentScore) >= 13)
+        assertTrue("KAST% must be within 0..100", match.kastPercent in 0f..100f)
+        assertTrue("Rating 2.1 must be in valid CS2 range", match.rating21 in 0.35f..2.35f)
+        assertTrue("Commentary log must contain simulated rounds", match.commentaryLog.isNotEmpty())
+    }
+
+    @Test
+    fun `tactical tablet and text broadcast modes progress cleanly to completion`() {
+        var tabletMatch = TacticalMatchEngine.createMatch(
+            career = sampleCareer(),
+            teammates = sampleTeammates(),
+            opponent = sampleOpponent(),
+            viewMode = MatchViewMode.TACTICAL_TABLET
+        )
+        assertEquals(MatchPhase.BUY_PHASE, tabletMatch.phase)
+        tabletMatch = TacticalMatchEngine.applyBuySelection(tabletMatch, BuyOption.PISTOL_KEVLAR)
+        assertEquals(MatchPhase.TACTIC_PHASE, tabletMatch.phase)
+        assertTrue("Tactical actions should be populated", tabletMatch.availableTactics.isNotEmpty())
+
+        tabletMatch = TacticalMatchEngine.applyTacticalAction(tabletMatch, tabletMatch.availableTactics.first())
+        if (tabletMatch.phase == MatchPhase.MICRO_DECISION) {
+            val microChoice = tabletMatch.microSituation!!.choices.first()
+            tabletMatch = TacticalMatchEngine.applyMicroChoice(tabletMatch, microChoice)
+        }
+        assertEquals(1, tabletMatch.roundsCompleted)
+
+        // Switch seamlessly to broadcast stepping and then fast sim
+        var broadcastMatch = TacticalMatchEngine.simulateSingleBroadcastRound(
+            tabletMatch.copy(viewMode = MatchViewMode.TEXT_BROADCAST)
+        )
+        assertEquals(2, broadcastMatch.roundsCompleted)
+        broadcastMatch = TacticalMatchEngine.fastSimulateToEnd(broadcastMatch)
+        assertEquals(MatchPhase.MATCH_COMPLETE, broadcastMatch.phase)
+    }
 }

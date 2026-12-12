@@ -1,32 +1,26 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,268 +29,162 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
-import com.example.data.local.CareerEntity
-import com.example.data.model.PlayerArchetype
+import com.example.data.model.CareerDifficulty
+import com.example.data.model.GameCatalog
+import com.example.data.model.PlayStyle
 import com.example.data.model.PlayerRole
-import com.example.ui.components.HudMetricTile
+import com.example.ui.components.ProAvatarBadge
 import com.example.ui.components.TacticalCard
-import com.example.ui.components.TierBadge
+import com.example.ui.theme.EsportsTeal
 import com.example.ui.theme.FlowEmerald
 import com.example.ui.theme.MajorGold
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.TacticalCyan
-import com.example.ui.theme.TerrorRed
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(
-    existingCareers: List<CareerEntity>,
-    onOpenCareer: (Long) -> Unit,
-    onCreateCareer: (nickname: String, role: PlayerRole, archetype: PlayerArchetype, region: String) -> Unit,
-    onDeleteCareer: (Long) -> Unit
+    onBackToMenu: () -> Unit,
+    onCreateCareer: (
+        nickname: String,
+        fullName: String,
+        country: String,
+        age: Int,
+        avatarIndex: Int,
+        role: PlayerRole,
+        playStyle: PlayStyle,
+        startLevel: Int,
+        difficulty: CareerDifficulty
+    ) -> Unit
 ) {
-    var showCreateForm by rememberSaveable(existingCareers.isEmpty()) {
-        mutableStateOf(existingCareers.isEmpty())
-    }
+    BackHandler { onBackToMenu() }
+
     var nickname by rememberSaveable { mutableStateOf("") }
-    var selectedRole by rememberSaveable { mutableStateOf(PlayerRole.ENTRY) }
-    var selectedArchetype by rememberSaveable { mutableStateOf(PlayerArchetype.PRODIGY) }
-    var selectedRegion by rememberSaveable { mutableStateOf("СНГ") }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var selectedCountry by rememberSaveable { mutableStateOf("Россия") }
+    var age by rememberSaveable { mutableIntStateOf(17) }
+    var avatarIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selectedRole by rememberSaveable { mutableStateOf(PlayerRole.RIFLER) }
+    var selectedStyle by rememberSaveable { mutableStateOf(PlayStyle.BALANCED) }
+    var startLevel by rememberSaveable { mutableIntStateOf(1) }
+    var difficulty by rememberSaveable { mutableStateOf(CareerDifficulty.PRO) }
     var nameError by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val regions = listOf("СНГ", "Европа", "Азия", "Америка")
-
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter
+            .background(MaterialTheme.colorScheme.background)
+            .safeDrawingPadding()
+            .padding(horizontal = 18.dp, vertical = 10.dp)
     ) {
-        LazyColumn(
+        // Header Row
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Cinematic Arena Hero Header
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = onBackToMenu,
+                    modifier = Modifier.testTag("creator_back_button")
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_arena_hero_1797083562870),
-                        contentDescription = stringResource(R.string.cd_arena_banner),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = EsportsTeal)
+                }
+                Column {
+                    Text("СОЗДАНИЕ ПРО-ИГРОКА CS2", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "Настрой профиль, роль, стиль игры и сложность карьеры",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        ObsidianBg.copy(alpha = 0.25f),
-                                        ObsidianBg.copy(alpha = 0.72f),
-                                        ObsidianBg
-                                    )
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, MajorGold.copy(alpha = 0.5f))
-                        ) {
-                            Text(
-                                text = "СЕЗОН 2026 • ОФЛАЙН КАРЬЕРА ИГРОКА",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MajorGold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "PROCIRCUIT 26",
-                            style = MaterialTheme.typography.displaySmall,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "От 17-летнего микса до чемпионского кубка Мейджора",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             }
 
-            if (existingCareers.isNotEmpty() && !showCreateForm) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Сохранённые карьеры",
-                            style = MaterialTheme.typography.headlineSmall
+            Button(
+                onClick = {
+                    val trimmed = nickname.trim()
+                    if (trimmed.length < 2) {
+                        nameError = "Введи никнейм (2–16 символов)"
+                    } else {
+                        onCreateCareer(
+                            trimmed,
+                            fullName.trim().ifEmpty { trimmed },
+                            selectedCountry,
+                            age,
+                            avatarIndex,
+                            selectedRole,
+                            selectedStyle,
+                            startLevel,
+                            difficulty
                         )
-                        OutlinedButton(
-                            onClick = { showCreateForm = true },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("new_career_toggle_button")
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Новая")
-                        }
                     }
-                }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = EsportsTeal, contentColor = ObsidianBg),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("create_career_button")
+            ) {
+                Icon(Icons.Filled.SportsEsports, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("НАЧАТЬ КАРЬЕРУ", fontWeight = FontWeight.Bold)
+            }
+        }
 
-                items(existingCareers, key = { it.id }) { career ->
-                    TacticalCard(
-                        accentColor = MajorGold,
-                        onClick = { onOpenCareer(career.id) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .testTag("career_slot_${career.id}")
-                    ) {
+        // 2-Column Landscape Split
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Left Pane: Identity, Avatar, Country, Age, Difficulty
+            LazyColumn(
+                modifier = Modifier
+                    .weight(0.46f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                item {
+                    TacticalCard {
+                        Text("Профиль и аватар", style = MaterialTheme.typography.titleSmall, color = EsportsTeal)
+                        Spacer(Modifier.height(8.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_player_avatar_1797083563358),
-                                contentDescription = stringResource(R.string.cd_player_avatar),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = career.nickname,
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    TierBadge(tierLevel = career.teamTierLevel)
-                                }
-                                Text(
-                                    text = "${career.teamName} • Сезон ${career.season}, Нед ${career.week}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "Rating ${"%.2f".format(career.averageRating)} • Баланс $${career.money} • Трофеи: ${career.trophiesCount}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TacticalCyan
-                                )
-                            }
-                            IconButton(
-                                onClick = { onDeleteCareer(career.id) },
-                                modifier = Modifier.testTag("delete_career_${career.id}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Delete,
-                                    contentDescription = "Удалить карьеру",
-                                    tint = TerrorRed.copy(alpha = 0.8f)
+                            (0..3).forEach { idx ->
+                                ProAvatarBadge(
+                                    avatarIndex = idx,
+                                    size = if (avatarIndex == idx) 52.dp else 44.dp,
+                                    modifier = Modifier
+                                        .clickable { avatarIndex = idx }
+                                        .testTag("avatar_preset_$idx")
                                 )
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = { onOpenCareer(career.id) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("continue_career_${career.id}"),
-                            colors = ButtonDefaults.buttonColors(containerColor = MajorGold)
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "Продолжить карьеру",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            } else {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Создание про-игрока",
-                                style = MaterialTheme.typography.headlineMedium
-                            )
-                            if (existingCareers.isNotEmpty()) {
-                                OutlinedButton(
-                                    onClick = { showCreateForm = false },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Text("К слотам")
-                                }
-                            }
-                        }
-
-                        // Nickname & Region
-                        TacticalCard {
-                            Text(
-                                text = "Игровой никнейм",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MajorGold
-                            )
-                            Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = nickname,
                                 onValueChange = {
@@ -305,160 +193,203 @@ fun OnboardingScreen(
                                         nameError = null
                                     }
                                 },
-                                placeholder = { Text("Например: k0stya, s1mple26, Vex") },
+                                label = { Text("Nickname *") },
+                                placeholder = { Text("s1mple26") },
                                 singleLine = true,
                                 isError = nameError != null,
-                                supportingText = nameError?.let { err -> { Text(err) } },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = MajorGold,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                                ),
+                                supportingText = nameError?.let { e -> { Text(e) } },
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = EsportsTeal),
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .weight(1f)
                                     .testTag("nickname_input")
                             )
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = "Регион сцены",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            OutlinedTextField(
+                                value = fullName,
+                                onValueChange = { if (it.length <= 28) fullName = it },
+                                label = { Text("Имя и фамилия") },
+                                placeholder = { Text("Алексей Волков") },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = EsportsTeal),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("fullname_input")
                             )
-                            Spacer(Modifier.height(6.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                regions.forEach { reg ->
-                                    FilterChip(
-                                        selected = selectedRegion == reg,
-                                        onClick = { selectedRegion = reg },
-                                        label = { Text(reg) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            selectedLabelColor = TacticalCyan
-                                        ),
-                                        modifier = Modifier.minimumInteractiveComponentSize()
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Возраст: $age лет", style = MaterialTheme.typography.bodySmall)
+                            Text("Старт. ур.: $startLevel", style = MaterialTheme.typography.bodySmall, color = FlowEmerald)
+                        }
+                        Slider(
+                            value = age.toFloat(),
+                            onValueChange = { age = it.roundToInt() },
+                            valueRange = 16f..25f,
+                            steps = 8,
+                            colors = SliderDefaults.colors(thumbColor = EsportsTeal, activeTrackColor = EsportsTeal)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(1 to "Академия (Ур. 1)", 2 to "FACEIT 3000 (Ур. 2)", 3 to "Полупро (Ур. 3)").forEach { (lvl, lbl) ->
+                                FilterChip(
+                                    selected = startLevel == lvl,
+                                    onClick = { startLevel = lvl },
+                                    label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        selectedLabelColor = FlowEmerald
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    TacticalCard {
+                        Text("Страна", style = MaterialTheme.typography.titleSmall, color = FlowEmerald)
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            GameCatalog.countries.forEach { country ->
+                                FilterChip(
+                                    selected = selectedCountry == country,
+                                    onClick = { selectedCountry = country },
+                                    label = { Text(country, style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = EsportsTeal
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Right Pane: 6 Roles, 4 Playstyles, Career Difficulty
+            LazyColumn(
+                modifier = Modifier
+                    .weight(0.54f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                item {
+                    TacticalCard {
+                        Text("Игровая роль CS2 (6 ролей)", style = MaterialTheme.typography.titleSmall, color = EsportsTeal)
+                        Spacer(Modifier.height(8.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PlayerRole.entries.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    pair.forEach { role ->
+                                        val active = role == selectedRole
+                                        TacticalCard(
+                                            accentColor = if (active) EsportsTeal else null,
+                                            containerColor = if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant,
+                                            onClick = { selectedRole = role },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("role_${role.name.lowercase()}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    role.displayName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = if (active) EsportsTeal else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(role.shortTag, style = MaterialTheme.typography.labelSmall, color = MajorGold)
+                                            }
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                role.description,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    TacticalCard {
+                        Text("Стиль игры", style = MaterialTheme.typography.titleSmall, color = FlowEmerald)
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            PlayStyle.entries.forEach { style ->
+                                val active = style == selectedStyle
+                                FilterChip(
+                                    selected = active,
+                                    onClick = { selectedStyle = style },
+                                    label = { Text(style.title, style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        selectedLabelColor = FlowEmerald
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = selectedStyle.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                item {
+                    TacticalCard {
+                        Text("Сложность карьеры", style = MaterialTheme.typography.titleSmall, color = MajorGold)
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CareerDifficulty.entries.forEach { diff ->
+                                val active = diff == difficulty
+                                TacticalCard(
+                                    accentColor = if (active) MajorGold else null,
+                                    containerColor = if (active) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant,
+                                    onClick = { difficulty = diff },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("difficulty_${diff.name.lowercase()}")
+                                ) {
+                                    Text(
+                                        diff.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (active) MajorGold else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        diff.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2
                                     )
                                 }
                             }
-                        }
-
-                        // Role Selector
-                        TacticalCard {
-                            Text(
-                                text = "Роль в команде 5v5",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = TacticalCyan
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PlayerRole.entries.forEach { role ->
-                                    val active = role == selectedRole
-                                    TacticalCard(
-                                        accentColor = if (active) TacticalCyan else null,
-                                        containerColor = if (active) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceVariant,
-                                        onClick = { selectedRole = role },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("role_${role.name.lowercase()}")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = role.displayName,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = if (active) TacticalCyan else MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = role.shortTag,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (active) MajorGold else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = role.description,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Archetype Selector
-                        TacticalCard {
-                            Text(
-                                text = "Стартовый архетип",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = FlowEmerald
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PlayerArchetype.entries.forEach { arch ->
-                                    val active = arch == selectedArchetype
-                                    TacticalCard(
-                                        accentColor = if (active) FlowEmerald else null,
-                                        containerColor = if (active) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceVariant,
-                                        onClick = { selectedArchetype = arch },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("archetype_${arch.name.lowercase()}")
-                                    ) {
-                                        Text(
-                                            text = arch.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = if (active) FlowEmerald else MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = arch.subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                HudMetricTile("АИМ", "${selectedArchetype.aim}", MajorGold, Modifier.weight(1f))
-                                HudMetricTile("РЕАКЦ", "${selectedArchetype.reflex}", TacticalCyan, Modifier.weight(1f))
-                                HudMetricTile("МОЗГ", "${selectedArchetype.gameSense}", FlowEmerald, Modifier.weight(1f))
-                                HudMetricTile("КЛАТЧ", "${selectedArchetype.clutch}", MajorGold, Modifier.weight(1f))
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                val trimmed = nickname.trim()
-                                if (trimmed.length < 2) {
-                                    nameError = "Введи никнейм от 2 до 16 символов"
-                                } else {
-                                    onCreateCareer(trimmed, selectedRole, selectedArchetype, selectedRegion)
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .testTag("create_career_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MajorGold,
-                                contentColor = ObsidianBg
-                            ),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Icon(Icons.Filled.SportsEsports, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "ПОДПИСАТЬ ПЕРВЫЙ КОНТРАКТ",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                     }
                 }

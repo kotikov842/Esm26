@@ -9,42 +9,42 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val ProCircuitColorScheme = darkColorScheme(
-    primary = MajorGold,
+    primary = EsportsTeal,
     onPrimary = ObsidianBg,
-    primaryContainer = MajorGoldSoft,
-    onPrimaryContainer = MajorGoldBright,
-    secondary = TacticalCyan,
+    primaryContainer = EsportsTealSoft,
+    onPrimaryContainer = EsportsTealBright,
+    secondary = FlowEmerald,
     onSecondary = ObsidianBg,
-    secondaryContainer = TacticalCyanSoft,
-    onSecondaryContainer = TacticalCyan,
-    tertiary = FlowEmerald,
+    secondaryContainer = FlowEmeraldSoft,
+    onSecondaryContainer = FlowEmerald,
+    tertiary = MajorGold,
     onTertiary = ObsidianBg,
-    tertiaryContainer = FlowEmeraldSoft,
-    onTertiaryContainer = FlowEmerald,
+    tertiaryContainer = MajorGoldSoft,
+    onTertiaryContainer = MajorGoldBright,
     error = TerrorRed,
     onError = Color.White,
     errorContainer = TerrorRedSoft,
     onErrorContainer = TerrorRed,
     background = ObsidianBg,
     onBackground = TextPrimary,
-    surface = SlateSurface,
+    surface = NavySurface,
     onSurface = TextPrimary,
-    surfaceVariant = SlateSurfaceElevated,
+    surfaceVariant = SlateSurface,
     onSurfaceVariant = TextSecondary,
     surfaceContainerLowest = ObsidianBg,
-    surfaceContainerLow = SlateSurface,
+    surfaceContainerLow = NavySurface,
     surfaceContainer = SlateSurfaceElevated,
     surfaceContainerHigh = SlateSurfaceHigh,
     outline = BorderSubtle,
-    outlineVariant = Color(0xFF1F293B)
+    outlineVariant = Color(0xFF1B2740)
 )
 
 val ProCircuitShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(22.dp)
 )
 
 @Composable

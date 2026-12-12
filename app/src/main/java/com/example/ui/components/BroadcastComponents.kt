@@ -3,17 +3,21 @@ package com.example.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
@@ -30,15 +34,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.CompetitiveTier
+import com.example.ui.theme.EsportsTeal
 import com.example.ui.theme.FlowEmerald
 import com.example.ui.theme.MajorGold
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.TacticalCyan
 import com.example.ui.theme.TerrorRed
 import com.example.viewmodel.InterviewTone
@@ -54,7 +69,7 @@ fun TacticalCard(
 ) {
     val border = BorderStroke(
         width = 1.dp,
-        color = accentColor?.copy(alpha = 0.45f) ?: MaterialTheme.colorScheme.outline
+        color = accentColor?.copy(alpha = 0.5f) ?: MaterialTheme.colorScheme.outline
     )
     if (onClick != null) {
         Card(
@@ -64,7 +79,7 @@ fun TacticalCard(
             colors = CardDefaults.cardColors(containerColor = containerColor),
             border = border
         ) {
-            Column(modifier = Modifier.padding(14.dp), content = content)
+            Column(modifier = Modifier.padding(12.dp), content = content)
         }
     } else {
         Card(
@@ -73,8 +88,83 @@ fun TacticalCard(
             colors = CardDefaults.cardColors(containerColor = containerColor),
             border = border
         ) {
-            Column(modifier = Modifier.padding(14.dp), content = content)
+            Column(modifier = Modifier.padding(12.dp), content = content)
         }
+    }
+}
+
+@Composable
+fun OrgCrestBadge(
+    tag: String,
+    primaryHex: String = "#14B8A6",
+    secondaryHex: String = "#0F172A",
+    size: Dp = 42.dp,
+    modifier: Modifier = Modifier
+) {
+    val primary = parseHexColor(primaryHex, EsportsTeal)
+    val secondary = parseHexColor(secondaryHex, ObsidianBg)
+
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            val shield = Path().apply {
+                moveTo(w * 0.5f, h * 0.04f)
+                lineTo(w * 0.92f, h * 0.20f)
+                lineTo(w * 0.86f, h * 0.68f)
+                lineTo(w * 0.5f, h * 0.96f)
+                lineTo(w * 0.14f, h * 0.68f)
+                lineTo(w * 0.08f, h * 0.20f)
+                close()
+            }
+            drawPath(
+                path = shield,
+                brush = Brush.verticalGradient(listOf(secondary, ObsidianBg))
+            )
+            drawPath(
+                path = shield,
+                color = primary,
+                style = Stroke(width = w * 0.06f)
+            )
+        }
+        Text(
+            text = tag.take(4),
+            fontFamily = MonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = (size.value * 0.26f).sp,
+            color = primary,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+fun ProAvatarBadge(
+    avatarIndex: Int,
+    size: Dp = 56.dp,
+    modifier: Modifier = Modifier
+) {
+    val rimColor = when (avatarIndex % 4) {
+        0 -> EsportsTeal
+        1 -> FlowEmerald
+        2 -> MajorGold
+        else -> TacticalCyan
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(12.dp))
+            .border(2.dp, rimColor, RoundedCornerShape(12.dp))
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.img_player_avatar_1797083563358),
+            contentDescription = stringResource(R.string.cd_player_avatar),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
@@ -85,14 +175,14 @@ fun TierBadge(
 ) {
     val tier = CompetitiveTier.fromLevel(tierLevel)
     val bg = when (tier) {
-        CompetitiveTier.MAJOR -> MaterialTheme.colorScheme.primaryContainer
-        CompetitiveTier.TIER_1 -> MaterialTheme.colorScheme.secondaryContainer
-        CompetitiveTier.TIER_2 -> MaterialTheme.colorScheme.tertiaryContainer
+        CompetitiveTier.MAJOR -> MaterialTheme.colorScheme.tertiaryContainer
+        CompetitiveTier.TIER_1 -> MaterialTheme.colorScheme.primaryContainer
+        CompetitiveTier.TIER_2 -> MaterialTheme.colorScheme.secondaryContainer
         CompetitiveTier.TIER_3 -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val fg = when (tier) {
         CompetitiveTier.MAJOR -> MajorGold
-        CompetitiveTier.TIER_1 -> TacticalCyan
+        CompetitiveTier.TIER_1 -> EsportsTeal
         CompetitiveTier.TIER_2 -> FlowEmerald
         CompetitiveTier.TIER_3 -> MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -100,14 +190,14 @@ fun TierBadge(
         modifier = modifier,
         color = bg,
         shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, fg.copy(alpha = 0.4f))
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.45f))
     ) {
         Text(
             text = tier.shortLabel,
             style = MaterialTheme.typography.labelSmall,
             color = fg,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
         )
     }
 }
@@ -131,7 +221,7 @@ fun PillTag(
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
         )
     }
 }
@@ -159,7 +249,10 @@ fun StatProgressRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             Text(
                 text = "$value$suffix",
@@ -168,19 +261,19 @@ fun StatProgressRow(
                 fontWeight = FontWeight.Bold
             )
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(4.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(7.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fraction)
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
                     .background(barColor)
             )
         }
@@ -201,7 +294,7 @@ fun HudMetricTile(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Text(
@@ -215,7 +308,7 @@ fun HudMetricTile(
             Text(
                 text = value,
                 fontFamily = MonoFontFamily,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = valueColor,
                 maxLines = 1
@@ -237,14 +330,15 @@ fun SectionHeader(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            fontWeight = FontWeight.Bold
         )
         if (trailing != null) {
             Text(
                 text = trailing,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
+                color = EsportsTeal
             )
         }
     }
@@ -262,7 +356,7 @@ fun PostMatchInterviewDialog(
             Icon(
                 imageVector = Icons.Filled.Mic,
                 contentDescription = "Интервью",
-                tint = MajorGold
+                tint = EsportsTeal
             )
         },
         title = {
@@ -273,38 +367,43 @@ fun PostMatchInterviewDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = interview.question,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                InterviewTone.entries.forEach { tone ->
-                    val accent = when (tone) {
-                        InterviewTone.HUMBLE -> FlowEmerald
-                        InterviewTone.SHOWMAN -> MajorGold
-                        InterviewTone.COLD_GRINDER -> TacticalCyan
-                    }
-                    TacticalCard(
-                        accentColor = accent,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        onClick = { onSelectTone(tone) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .testTag("interview_${tone.name.lowercase()}")
-                    ) {
-                        Text(
-                            text = tone.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = accent
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = tone.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    InterviewTone.entries.forEach { tone ->
+                        val accent = when (tone) {
+                            InterviewTone.HUMBLE -> FlowEmerald
+                            InterviewTone.SHOWMAN -> MajorGold
+                            InterviewTone.COLD_GRINDER -> EsportsTeal
+                        }
+                        TacticalCard(
+                            accentColor = accent,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            onClick = { onSelectTone(tone) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("interview_${tone.name.lowercase()}")
+                        ) {
+                            Text(
+                                text = tone.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = accent
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = tone.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -312,6 +411,10 @@ fun PostMatchInterviewDialog(
         confirmButton = {}
     )
 }
+
+fun parseHexColor(hex: String, fallback: Color): Color = runCatching {
+    Color(android.graphics.Color.parseColor(hex))
+}.getOrDefault(fallback)
 
 fun tiltColor(tilt: Int): Color = when {
     tilt >= 65 -> TerrorRed
@@ -322,5 +425,11 @@ fun tiltColor(tilt: Int): Color = when {
 fun energyColor(energy: Int): Color = when {
     energy <= 25 -> TerrorRed
     energy <= 50 -> MajorGold
-    else -> TacticalCyan
+    else -> EsportsTeal
+}
+
+fun formatCompact(value: Int): String = when {
+    value >= 1_000_000 -> "${"%.1f".format(value / 1_000_000f)}M"
+    value >= 1_000 -> "${"%.1f".format(value / 1_000f)}K"
+    else -> value.toString()
 }

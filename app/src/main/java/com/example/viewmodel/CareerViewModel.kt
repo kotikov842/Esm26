@@ -4,23 +4,32 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
+import com.example.data.local.CareerBackupEntity
 import com.example.data.local.CareerEntity
 import com.example.data.local.LeagueTeamEntity
 import com.example.data.local.MatchHistoryEntity
 import com.example.data.local.SocialPostEntity
 import com.example.data.local.TeammateEntity
+import com.example.data.local.TournamentMatchEntity
+import com.example.data.local.TrainingLogEntity
 import com.example.data.local.TransferOfferEntity
+import com.example.data.model.CareerDifficulty
 import com.example.data.model.CompetitiveTier
 import com.example.data.model.EquipmentItem
 import com.example.data.model.GameCatalog
-import com.example.data.model.PlayerArchetype
+import com.example.data.model.PlayStyle
 import com.example.data.model.PlayerRole
 import com.example.data.model.SponsorBlueprint
+import com.example.data.model.TeamStatus
+import com.example.data.model.TrainingIntensity
+import com.example.data.model.TrainingType
 import com.example.data.repository.CareerRepository
+import com.example.data.roster.RosterDatabaseSnapshot
 import com.example.domain.BuyOption
 import com.example.domain.GearBonusCalculator
 import com.example.domain.MatchPhase
 import com.example.domain.MatchState
+import com.example.domain.MatchViewMode
 import com.example.domain.MicroChoice
 import com.example.domain.TacticalAction
 import com.example.domain.TacticalMatchEngine
@@ -36,26 +45,23 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-enum class MainTab(val title: String) {
-    HUB("Хаб"),
-    TRAIN("Развитие"),
-    TEAM("Команда"),
-    MEDIA("Медиа"),
-    TOURNEY("Турниры")
+enum class AppScreen {
+    MAIN_MENU,
+    NEW_CAREER,
+    LOAD_CAREER,
+    DATABASE,
+    SETTINGS,
+    CREDITS,
+    IN_CAREER
 }
 
-enum class TrainingAction(
-    val title: String,
-    val subtitle: String,
-    val energyCost: Int,
-    val moneyCost: Int = 0
-) {
-    AIM_LAB("Aim Lab + Deathmatch", "+2 Аим, +1 Реакция, +Форма", 22),
-    DEMO_REVIEW("Разбор демок соперника", "+2 Геймсенс, +1 Гранаты, +6 бонус к матчу", 18),
-    TEAM_SCRIM("Командный прак (Scrim)", "+2 Командная игра, +3 Карта, +4 Химия", 26),
-    CLUTCH_UTILITY("Клатч-сервер и раскидки", "+2 Клатч, +2 Гранаты", 20),
-    REST_SLEEP("Сон и восстановление", "+30 Энергия, -15 Тильт, +3 Форма", 0),
-    PSYCHOLOGIST("Спортивный психолог", "-28 Тильт, +8 Форма, шанс Потока", 0, moneyCost = 250)
+enum class MainTab(val title: String) {
+    HUB("Хаб"),
+    TRAIN("Тренировки"),
+    TEAM("Контракт"),
+    TOURNEY("Турниры"),
+    ECONOMY("Экономика"),
+    NEWS("Новости")
 }
 
 enum class StreamOption(
@@ -66,21 +72,21 @@ enum class StreamOption(
     val baseFans: Int,
     val tiltDelta: Int
 ) {
-    FPL_GRIND("FPL / FACEIT Гринд", "Потные матчи на высокий ELO, солидный прирост фанатов", 22, 180, 140, +5),
-    AIM_CHALLENGE("Аим-челлендж со зрителями", "Шоу-матчи 1v1, высокий донат и позитив", 18, 260, 110, -2),
-    CHILL_QA("Чилл-стрим и ответы чату", "Укрепляет репутацию и снимает напряжение", 12, 110, 85, -8)
+    FPL_GRIND("FPL / FACEIT Гринд", "Потные матчи на высокий ELO, солидный прирост фанатов", 20, 210, 150, +4),
+    AIM_CHALLENGE("Аим-челлендж со зрителями", "Шоу-дуэли 1v1, высокий донат и позитив", 16, 290, 120, -2),
+    CHILL_QA("Чилл-стрим и ответы чату", "Укрепляет репутацию и снимает усталость", 11, 130, 90, -7)
 }
 
 enum class LockerRoomAction(val title: String, val subtitle: String, val energyCost: Int) {
-    DUO_QUEUE("Дуо-катка на FACEIT", "+8 Доверие, +6 Синергия, +3 Химия", 14),
-    TALK_CONFLICT("Поговорить по душам", "+10 Доверие, -8 Тильт", 8),
-    REVIEW_TOGETHER("Совместный разбор ошибок", "+6 Синергия, +5 Химия, +1 Геймсенс", 12)
+    DUO_QUEUE("Дуо FACEIT", "+8 Доверие, +6 Синергия", 12),
+    TALK_CONFLICT("Поговорить", "+10 Доверие, +Мораль", 6),
+    REVIEW_TOGETHER("Разбор демки", "+6 Синергия, +Химия", 10)
 }
 
 enum class InterviewTone(val title: String, val subtitle: String) {
     HUMBLE("Скромный профи", "+5 Доверие тренера, +4 Химия, +2 Репутация"),
-    SHOWMAN("Дерзкий шоумен", "+Фанаты (x2), +5 Репутация, шанс конфликта в соцсетях"),
-    COLD_GRINDER("Холодный гриндер", "+6 Форма, -8 Тильт, фокус на следующем матче")
+    SHOWMAN("Дерзкий шоумен", "+Фанаты (x2), +5 Репутация, хайп в медиа"),
+    COLD_GRINDER("Холодный гриндер", "+6 Форма, +5 Мораль, -8 Тильт")
 }
 
 data class PendingInterview(
@@ -91,13 +97,26 @@ data class PendingInterview(
     val question: String
 )
 
+data class AppSettings(
+    val defaultMatchMode: MatchViewMode = MatchViewMode.TACTICAL_TABLET,
+    val autoSaveEnabled: Boolean = true,
+    val showDetailedTelemetry: Boolean = true,
+    val rosterEndpointUrl: String = ""
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class CareerViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = CareerRepository(AppDatabase.getInstance(application).careerDao())
+    private val repository = CareerRepository(
+        application.applicationContext,
+        AppDatabase.getInstance(application).careerDao()
+    )
 
     val allCareers: StateFlow<List<CareerEntity>> = repository.observeAllCareers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _currentScreen = MutableStateFlow(AppScreen.MAIN_MENU)
+    val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
 
     private val _activeCareerId = MutableStateFlow<Long?>(null)
     val activeCareerId: StateFlow<Long?> = _activeCareerId.asStateFlow()
@@ -126,6 +145,24 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeLeagueTeams(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val trainingLogs: StateFlow<List<TrainingLogEntity>> = _activeCareerId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeTrainingLogs(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val tournamentBracket: StateFlow<List<TournamentMatchEntity>> = _activeCareerId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeTournamentBracket(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val careerBackups: StateFlow<List<CareerBackupEntity>> = _activeCareerId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeBackups(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _rosterDatabase = MutableStateFlow(repository.loadRosterDatabase())
+    val rosterDatabase: StateFlow<RosterDatabaseSnapshot> = _rosterDatabase.asStateFlow()
+
+    private val _settings = MutableStateFlow(AppSettings())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
     private val _selectedTab = MutableStateFlow(MainTab.HUB)
     val selectedTab: StateFlow<MainTab> = _selectedTab.asStateFlow()
 
@@ -137,6 +174,10 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    fun navigateTo(screen: AppScreen) {
+        _currentScreen.value = screen
+    }
 
     fun selectTab(tab: MainTab) {
         _selectedTab.value = tab
@@ -150,23 +191,74 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         _statusBanner.value = msg
     }
 
-    fun openCareer(careerId: Long) {
-        _activeCareerId.value = careerId
-        _selectedTab.value = MainTab.HUB
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        _settings.value = transform(_settings.value)
     }
 
-    fun closeCareerToMenu() {
+    fun refreshRosterDatabase(customUrl: String? = null) {
+        viewModelScope.launch {
+            val url = customUrl ?: _settings.value.rosterEndpointUrl
+            val (snapshot, message) = repository.refreshRosterDatabase(url)
+            _rosterDatabase.value = snapshot
+            postBanner(message)
+        }
+    }
+
+    fun continueLatestCareer() {
+        val latest = allCareers.value.firstOrNull()
+        if (latest != null) {
+            openCareer(latest.id)
+        } else {
+            _currentScreen.value = AppScreen.NEW_CAREER
+        }
+    }
+
+    fun openCareer(careerId: Long) {
+        viewModelScope.launch {
+            val loaded = runCatching { repository.getCareer(careerId) }.getOrNull()
+            if (loaded == null) {
+                postBanner("Ошибка загрузки сохранения #$careerId — слот не найден или повреждён.")
+                return@launch
+            }
+            _activeCareerId.value = careerId
+            _selectedTab.value = MainTab.HUB
+            _currentScreen.value = AppScreen.IN_CAREER
+        }
+    }
+
+    fun returnToMainMenu() {
         _activeMatch.value = null
         _pendingInterview.value = null
-        _activeCareerId.value = null
+        _currentScreen.value = AppScreen.MAIN_MENU
     }
 
-    fun createCareer(nickname: String, role: PlayerRole, archetype: PlayerArchetype, region: String) {
+    fun createCareer(
+        nickname: String,
+        fullName: String,
+        country: String,
+        age: Int,
+        avatarIndex: Int,
+        role: PlayerRole,
+        playStyle: PlayStyle,
+        startLevel: Int,
+        difficulty: CareerDifficulty
+    ) {
         viewModelScope.launch {
-            val id = repository.createNewCareer(nickname, role, archetype, region)
+            val id = repository.createNewCareer(
+                nickname = nickname,
+                fullName = fullName,
+                country = country,
+                age = age,
+                avatarIndex = avatarIndex,
+                role = role,
+                playStyle = playStyle,
+                startLevel = startLevel,
+                difficulty = difficulty
+            )
             _activeCareerId.value = id
             _selectedTab.value = MainTab.HUB
-            postBanner("Контракт подписан! Добро пожаловать в ProCircuit 26.")
+            _currentScreen.value = AppScreen.IN_CAREER
+            postBanner("Карьера $nickname создана! Добро пожаловать на про-сцену CS2.")
         }
     }
 
@@ -174,108 +266,203 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             if (_activeCareerId.value == careerId) _activeCareerId.value = null
             repository.deleteCareer(careerId)
+            postBanner("Слот карьеры удалён.")
+        }
+    }
+
+    fun createManualBackup(label: String = "Ручное сохранение") {
+        val career = activeCareer.value ?: return
+        viewModelScope.launch {
+            repository.createBackupSnapshot(career, label)
+            postBanner("Резервная копия «$label» сохранена (${career.formattedDate}).")
+        }
+    }
+
+    fun restoreBackup(backup: CareerBackupEntity) {
+        val career = activeCareer.value ?: return
+        viewModelScope.launch {
+            val result = repository.restoreFromBackup(career, backup)
+            if (result.isSuccess) {
+                postBanner("Карьера восстановлена из копии от ${backup.dateLabel}!")
+            } else {
+                postBanner("Ошибка восстановления копии: файл снимка повреждён.")
+            }
+        }
+    }
+
+    fun deleteBackup(backupId: Long) {
+        viewModelScope.launch {
+            repository.deleteBackup(backupId)
+            postBanner("Резервная копия удалена.")
         }
     }
 
     // =========================================================================
-    // WEEKLY TRAINING, PSYCHOLOGY & RECOVERY
+    // GRADUAL 11-ATTRIBUTE TRAINING & PROGRESSION SYSTEM
     // =========================================================================
 
-    fun performTraining(action: TrainingAction) {
+    fun performTraining(type: TrainingType, intensity: TrainingIntensity) {
         val career = activeCareer.value ?: return
         if (career.actionPointsLeft <= 0) {
-            postBanner("Слоты действий на неделю закончились — пора на матч или в следующую неделю!")
+            postBanner("Слоты недели исчерпаны — сыграй матч или перейди к следующей неделе.")
             return
         }
-        if (action.moneyCost > career.money) {
-            postBanner("Недостаточно средств (нужно $${action.moneyCost}).")
+        if (type.cost > career.money) {
+            postBanner("Недостаточно средств (нужно $${type.cost}).")
             return
         }
-        if (action.energyCost > 0 && career.energy < action.energyCost) {
-            postBanner("Слишком мало энергии (${career.energy}%). Отдохни, чтобы избежать выгорания!")
+        val fatigueCost = (type.baseFatigue * intensity.fatigueMult).roundToInt()
+        if (fatigueCost > 0 && career.energy < fatigueCost) {
+            postBanner("Слишком высокая усталость (энергия ${career.energy}%). Выбери отдых или лёгкую интенсивность.")
             return
         }
 
         viewModelScope.launch {
             val bonuses = GearBonusCalculator.calculate(career)
-            val tiltResist = bonuses.tiltResistBonus
+            val difficulty = CareerDifficulty.entries.find { it.name == career.difficultyName } ?: CareerDifficulty.PRO
+
+            // Recovery actions
+            if (type == TrainingType.REST_RECOVERY || type == TrainingType.SPORTS_PSYCHOLOGIST) {
+                val energyGain = if (type == TrainingType.REST_RECOVERY) 32 + bonuses.energyRecoveryBonus else 12
+                val tiltDrop = if (type == TrainingType.REST_RECOVERY) 14 + bonuses.moraleResistBonus / 2 else 28 + bonuses.moraleResistBonus
+                val moraleGain = if (type == TrainingType.REST_RECOVERY) 7 else 14
+                val formGain = if (type == TrainingType.REST_RECOVERY) 3 else 7
+
+                val updated = career.copy(
+                    actionPointsLeft = career.actionPointsLeft - 1,
+                    money = career.money - type.cost,
+                    totalExpenses = career.totalExpenses + type.cost,
+                    energy = (career.energy + energyGain).coerceAtMost(100),
+                    tilt = (career.tilt - tiltDrop).coerceAtLeast(0),
+                    morale = (career.morale + moraleGain).coerceAtMost(100),
+                    form = (career.form + formGain).coerceAtMost(100)
+                )
+                repository.updateCareer(updated)
+                repository.insertTrainingLog(
+                    TrainingLogEntity(
+                        careerId = career.id,
+                        trainingTitle = type.title,
+                        intensityTitle = "Восстановление",
+                        dateLabel = career.formattedDate,
+                        summary = "+$energyGain Энергия, -$tiltDrop Тильт, +$moraleGain Мораль"
+                    )
+                )
+                postBanner("${type.title}: энергия +$energyGain, тильт -$tiltDrop, мораль +$moraleGain.")
+                return@launch
+            }
+
+            // Realistic gradual skill XP: age curve + potential ceiling + intensity + gear program bonus
+            val ageFactor = when {
+                career.age <= 20 -> 1.15f
+                career.age <= 24 -> 1.0f
+                career.age <= 27 -> 0.82f
+                else -> 0.65f
+            }
+            val gearXpMult = 1f + (bonuses.xpBonusPct / 100f)
+            val xpPerSkill = (58f * intensity.xpMult * difficulty.xpMultiplier * ageFactor * gearXpMult).roundToInt()
+
+            val xpMap = career.skillXpMap()
+            val gainsText = mutableListOf<String>()
             var updated = career.copy(
                 actionPointsLeft = career.actionPointsLeft - 1,
-                money = career.money - action.moneyCost,
-                energy = (career.energy - action.energyCost).coerceIn(0, 100)
+                money = career.money - type.cost,
+                totalExpenses = career.totalExpenses + type.cost,
+                energy = (career.energy - fatigueCost).coerceIn(0, 100)
             )
 
-            val feedback = when (action) {
-                TrainingAction.AIM_LAB -> {
-                    val fatigueTilt = if (updated.energy < 30) (8 - tiltResist / 2).coerceAtLeast(2) else 2
-                    updated = updated.copy(
-                        aim = (updated.aim + 2).coerceAtMost(99),
-                        reflex = (updated.reflex + 1).coerceAtMost(99),
-                        form = (updated.form + 4).coerceAtMost(100),
-                        tilt = (updated.tilt + fatigueTilt).coerceIn(0, 100)
-                    )
-                    "Отличная сессия на ДМ! Аим +2, Реакция +1, Форма +4."
-                }
-                TrainingAction.DEMO_REVIEW -> {
-                    updated = updated.copy(
-                        gameSense = (updated.gameSense + 2).coerceAtMost(99),
-                        utility = (updated.utility + 1).coerceAtMost(99),
-                        demoPrepBonus = (updated.demoPrepBonus + 6).coerceAtMost(15)
-                    )
-                    "Разобрали демки соперника! Геймсенс +2, подготовка к матчу +6."
-                }
-                TrainingAction.TEAM_SCRIM -> {
-                    val mapMap = updated.mapMasteryMap().toMutableMap()
-                    val curMastery = mapMap[updated.nextMapId] ?: 55
-                    mapMap[updated.nextMapId] = (curMastery + 4).coerceAtMost(99)
-                    val csv = mapMap.entries.joinToString(",") { "${it.key}:${it.value}" }
-                    updated = updated.copy(
-                        teamplay = (updated.teamplay + 2).coerceAtMost(99),
-                        teamChemistry = (updated.teamChemistry + 4).coerceAtMost(100),
-                        coachTrust = (updated.coachTrust + 2).coerceAtMost(100),
-                        mapMasteryCsv = csv
-                    )
-                    "Продуктивный прак на ${GameCatalog.mapById(updated.nextMapId).name}! Химия +4, мастерство карты +4."
-                }
-                TrainingAction.CLUTCH_UTILITY -> {
-                    updated = updated.copy(
-                        clutch = (updated.clutch + 2).coerceAtMost(99),
-                        utility = (updated.utility + 2).coerceAtMost(99),
-                        form = (updated.form + 2).coerceAtMost(100)
-                    )
-                    "Отработал тайминги клатчей и поп-флешки! Клатч +2, Гранаты +2."
-                }
-                TrainingAction.REST_SLEEP -> {
-                    val recover = 30 + bonuses.energyRecoveryBonus
-                    updated = updated.copy(
-                        energy = (updated.energy + recover).coerceAtMost(100),
-                        tilt = (updated.tilt - (15 + tiltResist / 2)).coerceAtLeast(0),
-                        form = (updated.form + 3).coerceAtMost(100)
-                    )
-                    "Качественный сон восстановил +$recover энергии и снял напряжение."
-                }
-                TrainingAction.PSYCHOLOGIST -> {
-                    updated = updated.copy(
-                        tilt = (updated.tilt - 28).coerceAtLeast(0),
-                        form = (updated.form + 8).coerceAtMost(100),
-                        energy = (updated.energy + 10).coerceAtMost(100)
-                    )
-                    "Сессия с психологом перезагрузила менталку! Тильт -28, Форма +8."
+            fun applyXp(key: String, currentVal: Int, label: String, setter: (CareerEntity, Int) -> CareerEntity) {
+                val cap = career.potential.coerceAtMost(99)
+                val effectiveXp = if (currentVal >= cap) xpPerSkill / 4 else xpPerSkill
+                val totalXp = (xpMap[key] ?: 0) + effectiveXp
+                val pointsGained = totalXp / 100
+                xpMap[key] = totalXp % 100
+                if (pointsGained > 0 && currentVal < 99) {
+                    val newVal = (currentVal + pointsGained).coerceAtMost(99)
+                    updated = setter(updated, newVal)
+                    gainsText.add("$label +$pointsGained")
+                } else {
+                    gainsText.add("$label +${effectiveXp}% XP")
                 }
             }
+
+            type.primarySkills.forEach { sk ->
+                when (sk) {
+                    "aim" -> applyXp("aim", updated.aim, "Aim") { c, v -> c.copy(aim = v) }
+                    "reflex" -> applyXp("reflex", updated.reflex, "Reflex") { c, v -> c.copy(reflex = v) }
+                    "crosshairPlacement" -> applyXp("crosshairPlacement", updated.crosshairPlacement, "Crosshair") { c, v -> c.copy(crosshairPlacement = v) }
+                    "sprayControl" -> applyXp("sprayControl", updated.sprayControl, "Spray") { c, v -> c.copy(sprayControl = v) }
+                    "movement" -> applyXp("movement", updated.movement, "Movement") { c, v -> c.copy(movement = v) }
+                    "gameSense" -> applyXp("gameSense", updated.gameSense, "Game Sense") { c, v -> c.copy(gameSense = v) }
+                    "positioning" -> applyXp("positioning", updated.positioning, "Positioning") { c, v -> c.copy(positioning = v) }
+                    "clutch" -> applyXp("clutch", updated.clutch, "Clutch") { c, v -> c.copy(clutch = v) }
+                    "utilityUsage" -> applyXp("utilityUsage", updated.utility, "Utility") { c, v -> c.copy(utility = v) }
+                    "communication" -> applyXp("communication", updated.communication, "Comm") { c, v -> c.copy(communication = v) }
+                    "consistency" -> applyXp("consistency", updated.consistency, "Consistency") { c, v -> c.copy(consistency = v) }
+                }
+            }
+
+            val demoBoost = if (type == TrainingType.DEMO_REVIEW) (updated.demoPrepBonus + 6).coerceAtMost(15) else updated.demoPrepBonus
+            val chemBoost = if (type == TrainingType.TACTICAL_TRAINING) (updated.teamChemistry + 3).coerceAtMost(100) else updated.teamChemistry
+            val tiltPenalty = if (intensity == TrainingIntensity.INTENSE && updated.energy < 35) 7 else 2
+            val mapMap = updated.mapMasteryMap().toMutableMap()
+            if (type == TrainingType.TACTICAL_TRAINING || type == TrainingType.UTILITY_PRACTICE) {
+                mapMap[updated.nextMapId] = ((mapMap[updated.nextMapId] ?: 55) + 3).coerceAtMost(99)
+            }
+
+            // If benched and training hard, coach notices!
+            val coachNotice = if (updated.teamStatusName == TeamStatus.BENCHED.name) 4 else 1
+
+            updated = updated.copy(
+                skillXpCsv = xpMap.entries.joinToString(",") { "${it.key}:${it.value}" },
+                demoPrepBonus = demoBoost,
+                teamChemistry = chemBoost,
+                coachTrust = (updated.coachTrust + coachNotice).coerceAtMost(100),
+                form = (updated.form + if (intensity == TrainingIntensity.LIGHT) 2 else 3).coerceAtMost(100),
+                tilt = (updated.tilt + tiltPenalty).coerceIn(0, 100),
+                mapMasteryCsv = mapMap.entries.joinToString(",") { "${it.key}:${it.value}" }
+            )
+
+            // Return from bench if coachTrust recovered to 65+
+            var extraMsg = ""
+            if (updated.teamStatusName == TeamStatus.BENCHED.name && updated.coachTrust >= 65) {
+                updated = updated.copy(teamStatusName = TeamStatus.STARTER.name)
+                extraMsg = " Тренер вернул тебя в основной состав!"
+                repository.insertSocialPost(
+                    SocialPostEntity(
+                        careerId = career.id,
+                        authorName = "Клуб ${career.teamTag}",
+                        authorHandle = "@${career.teamTag.lowercase()}_cs",
+                        badge = "СОСТАВ",
+                        content = "${career.nickname} отлично проявил себя на тренировках и возвращается в основу ${career.teamName}!",
+                        likes = Random.nextInt(140, 480),
+                        weekLabel = career.formattedDate
+                    )
+                )
+            }
+
+            val summary = gainsText.joinToString(", ")
             repository.updateCareer(updated)
-            postBanner(feedback)
+            repository.insertTrainingLog(
+                TrainingLogEntity(
+                    careerId = career.id,
+                    trainingTitle = type.title,
+                    intensityTitle = intensity.title,
+                    dateLabel = career.formattedDate,
+                    summary = summary
+                )
+            )
+            postBanner("${type.title} (${intensity.title}): $summary.$extraMsg")
         }
     }
 
     // =========================================================================
-    // STREAMS, SPONSORS & EQUIPMENT
+    // ECONOMY, EQUIPMENT, STREAMS & SPONSORS
     // =========================================================================
 
     fun runStream(option: StreamOption) {
         val career = activeCareer.value ?: return
         if (career.actionPointsLeft <= 0) {
-            postBanner("Нет свободных слотов на этой неделе.")
+            postBanner("Нет свободных слотов действий на этой неделе.")
             return
         }
         if (career.energy < option.energyCost) {
@@ -303,12 +490,12 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                     authorName = career.nickname,
                     authorHandle = "@${career.nickname.lowercase()}_cs",
                     badge = "СТРИМ",
-                    content = "Запустил «${option.title}» — спасибо всем за онлайн! Собрали +$$earnedMoney и +$gainedFans новых зрителей.",
+                    content = "Запустил «${option.title}» — спасибо за поддержку! +$$earnedMoney и +$gainedFans новых подписчиков.",
                     likes = (gainedFans * 1.4f).roundToInt().coerceAtLeast(35),
-                    weekLabel = "С${career.season} • Нед ${career.week}"
+                    weekLabel = career.formattedDate
                 )
             )
-            postBanner("Стрим прошёл отлично: +$$earnedMoney и +$gainedFans фанатов!")
+            postBanner("Стрим завершён: +$$earnedMoney и +$gainedFans фанатов!")
         }
     }
 
@@ -320,18 +507,19 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (career.money < item.price) {
-            postBanner("Нужно $${item.price}, у тебя $${career.money}.")
+            postBanner("Недостаточно средств (нужно $${item.price}).")
             return
         }
         viewModelScope.launch {
             val newOwned = (owned + item.id).joinToString(",")
             val updated = career.copy(
                 money = career.money - item.price,
+                totalExpenses = career.totalExpenses + item.price,
                 ownedEquipmentCsv = newOwned,
-                form = (career.form + 3).coerceAtMost(100)
+                morale = (career.morale + 4).coerceAtMost(100)
             )
             repository.updateCareer(updated)
-            postBanner("Куплено: ${item.name}! Бонусы активны автоматически.")
+            postBanner("Приобретено: ${item.name}! Бонусы уже работают.")
         }
     }
 
@@ -358,27 +546,27 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                     authorName = sponsor.brandName,
                     authorHandle = "@${sponsor.id}",
                     badge = "СПОНСОР",
-                    content = "Рады объявить о партнёрстве с ${career.nickname} (${career.teamTag}) на ${sponsor.durationWeeks} недель! ${sponsor.tagline}.",
+                    content = "Новое партнёрство: ${career.nickname} (${career.teamTag}) стал амбассадором ${sponsor.brandName} на ${sponsor.durationWeeks} недель!",
                     likes = Random.nextInt(180, 950),
-                    weekLabel = "С${career.season} • Нед ${career.week}"
+                    weekLabel = career.formattedDate
                 )
             )
-            postBanner("Контракт с ${sponsor.brandName} подписан: +$${sponsor.weeklyPayout}/нед!")
+            postBanner("Спонсорский контракт с ${sponsor.brandName} подписан (+$${sponsor.weeklyPayout}/нед)!")
         }
     }
 
     // =========================================================================
-    // LOCKER ROOM & TRANSFER NEGOTIATIONS
+    // TEAM, CONTRACTS, TRIALS, BENCH & TRANSFERS
     // =========================================================================
 
     fun interactWithTeammate(teammate: TeammateEntity, action: LockerRoomAction) {
         val career = activeCareer.value ?: return
         if (teammate.interactedThisWeek) {
-            postBanner("Ты уже общался с ${teammate.nickname} на этой неделе.")
+            postBanner("Ты уже взаимодействовал с ${teammate.nickname} на этой неделе.")
             return
         }
         if (career.actionPointsLeft <= 0) {
-            postBanner("Свободные слоты действий на неделю закончились.")
+            postBanner("Слоты действий на неделю исчерпаны.")
             return
         }
         if (career.energy < action.energyCost) {
@@ -396,23 +584,88 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 LockerRoomAction.TALK_CONFLICT -> 2
                 LockerRoomAction.REVIEW_TOGETHER -> 6
             }
-            val updatedMate = teammate.copy(
-                trust = (teammate.trust + trustGain).coerceAtMost(100),
-                synergy = (teammate.synergy + synGain).coerceAtMost(100),
-                interactedThisWeek = true
+            repository.updateTeammate(
+                teammate.copy(
+                    trust = (teammate.trust + trustGain).coerceAtMost(100),
+                    synergy = (teammate.synergy + synGain).coerceAtMost(100),
+                    interactedThisWeek = true
+                )
             )
-            repository.updateTeammate(updatedMate)
-
             val updatedCareer = career.copy(
                 actionPointsLeft = career.actionPointsLeft - 1,
                 energy = (career.energy - action.energyCost).coerceAtLeast(0),
                 teamChemistry = (career.teamChemistry + if (action == LockerRoomAction.REVIEW_TOGETHER) 5 else 3).coerceAtMost(100),
                 coachTrust = if (teammate.isCoach) (career.coachTrust + 7).coerceAtMost(100) else career.coachTrust,
-                tilt = if (action == LockerRoomAction.TALK_CONFLICT) (career.tilt - 8).coerceAtLeast(0) else career.tilt,
-                gameSense = if (action == LockerRoomAction.REVIEW_TOGETHER) (career.gameSense + 1).coerceAtMost(99) else career.gameSense
+                morale = (career.morale + 4).coerceAtMost(100),
+                tilt = if (action == LockerRoomAction.TALK_CONFLICT) (career.tilt - 8).coerceAtLeast(0) else career.tilt
             )
             repository.updateCareer(updatedCareer)
             postBanner("${teammate.nickname}: доверие +$trustGain, синергия +$synGain!")
+        }
+    }
+
+    fun renewCurrentContract() {
+        val career = activeCareer.value ?: return
+        if (career.teamStatusName == TeamStatus.FREE_AGENT.name) {
+            postBanner("Ты свободный агент — выбери оффер от клуба.")
+            return
+        }
+        if (career.averageRating < career.renewalTargetRating && career.coachTrust < 72) {
+            postBanner("Клуб требует Rating ${"%.2f".format(career.renewalTargetRating)}+ или доверие тренера 72%+ для продления.")
+            return
+        }
+        viewModelScope.launch {
+            val newSalary = (career.weeklySalary * 1.15f).roundToInt()
+            val updated = career.copy(
+                weeklySalary = newSalary,
+                contractWeeksLeft = career.contractWeeksLeft + 12,
+                morale = (career.morale + 8).coerceAtMost(100),
+                teamStatusName = TeamStatus.STARTER.name,
+                trialMatchesLeft = 0
+            )
+            repository.updateCareer(updated)
+            repository.insertSocialPost(
+                SocialPostEntity(
+                    careerId = career.id,
+                    authorName = "HLTV.org News",
+                    authorHandle = "@hltvorg",
+                    badge = "КОНТРАКТ",
+                    content = "${career.nickname} продлил контракт с ${career.teamName} ещё на 12 недель с повышением зарплаты до $$newSalary/нед!",
+                    likes = Random.nextInt(220, 1200),
+                    weekLabel = career.formattedDate
+                )
+            )
+            postBanner("Контракт продлён на 12 недель! Новая зарплата: $$newSalary/нед.")
+        }
+    }
+
+    fun terminateContractToFreeAgent() {
+        val career = activeCareer.value ?: return
+        if (career.teamStatusName == TeamStatus.FREE_AGENT.name) return
+        viewModelScope.launch {
+            val updated = career.copy(
+                teamStatusName = TeamStatus.FREE_AGENT.name,
+                teamName = "Свободный агент",
+                teamTag = "FA",
+                weeklySalary = 0,
+                contractWeeksLeft = 0,
+                trialMatchesLeft = 0,
+                morale = (career.morale - 6).coerceAtLeast(20)
+            )
+            repository.updateCareer(updated)
+            repository.insertSocialPost(
+                SocialPostEntity(
+                    careerId = career.id,
+                    authorName = "CS2 Transfers",
+                    authorHandle = "@cs2_transfers",
+                    badge = "АГЕНТ",
+                    content = "${career.nickname} расторг контракт с ${career.teamName} и вышел на рынок свободных агентов.",
+                    likes = Random.nextInt(180, 850),
+                    weekLabel = career.formattedDate
+                )
+            )
+            tryGenerateTransferOffer(updated, forceShowcase = true)
+            postBanner("Контракт расторгнут. Ты свободный агент — проверь входящие офферы!")
         }
     }
 
@@ -426,9 +679,9 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
             repository.updateCareer(career.copy(actionPointsLeft = career.actionPointsLeft - 1))
             val generated = tryGenerateTransferOffer(career, forceShowcase = true)
             if (generated) {
-                postBanner("Скауты изучили твои демки — поступило новое трансферное предложение!")
+                postBanner("Скауты оценили твой профиль — поступило новое предложение (оффер или просмотр)!")
             } else {
-                postBanner("Скауты отметили твой профиль, но ждут более высокий Rating 2.1 в официальных матчах.")
+                postBanner("Клубы пока присматриваются — подними Rating 2.1 в матчах и повтори запрос.")
             }
         }
     }
@@ -441,7 +694,7 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             val leverage = (career.averageRating - 1.0f) * 60f + (career.reputation * 0.45f)
-            val chance = (42 + leverage).toInt().coerceIn(20, 88)
+            val chance = (44 + leverage).toInt().coerceIn(22, 88)
             if (Random.nextInt(100) < chance) {
                 val bumped = offer.copy(
                     weeklySalary = (offer.weeklySalary * 1.2f).roundToInt(),
@@ -449,10 +702,10 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                     negotiatedOnce = true
                 )
                 repository.updateOffer(bumped)
-                postBanner("${offer.teamName} согласились повысить зарплату до $${bumped.weeklySalary}/нед!")
+                postBanner("${offer.teamName} повысили предложение до $${bumped.weeklySalary}/нед!")
             } else {
                 repository.updateOffer(offer.copy(negotiatedOnce = true))
-                postBanner("${offer.teamName} отказали в повышении, но оставили базовый оффер в силе.")
+                postBanner("${offer.teamName} отказали в повышении, базовый оффер остаётся в силе.")
             }
         }
     }
@@ -460,46 +713,75 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
     fun acceptTransferOffer(offer: TransferOfferEntity) {
         val career = activeCareer.value ?: return
         viewModelScope.launch {
+            val dbSnapshot = _rosterDatabase.value
+            val proTeam = dbSnapshot.teams.find { it.teamId == offer.teamId }
             val newTier = CompetitiveTier.fromLevel(offer.teamTierLevel)
             val role = PlayerRole.entries.find { it.name == offer.promisedRoleName }
                 ?: PlayerRole.entries.find { it.name == career.roleName }
-                ?: PlayerRole.ENTRY
+                ?: PlayerRole.RIFLER
             val allTeams = repository.getLeagueTeams(career.id)
             val nextOpp = pickOpponentForTier(allTeams, offer.teamId, newTier.level)
+            val newTourney = GameCatalog.tournamentCircuitName(newTier, career.season, career.week)
 
+            val newStatus = if (offer.isTrialOffer) TeamStatus.TRIAL else TeamStatus.STARTER
             val updated = career.copy(
                 teamId = offer.teamId,
                 teamName = offer.teamName,
                 teamTag = offer.teamTag,
                 teamTierLevel = offer.teamTierLevel,
+                teamStatusName = newStatus.name,
+                trialMatchesLeft = if (offer.isTrialOffer) 3 else 0,
                 weeklySalary = offer.weeklySalary,
+                winBonus = offer.winBonus,
                 contractWeeksLeft = offer.contractWeeks,
+                renewalTargetRating = (0.98f + offer.teamTierLevel * 0.04f),
                 money = career.money + offer.signingBonus,
-                teamChemistry = 52,
+                teamChemistry = 54,
                 coachTrust = 62,
+                morale = (career.morale + 10).coerceAtMost(100),
                 reputation = (career.reputation + offer.teamTierLevel * 4).coerceAtMost(100),
-                fanbase = career.fanbase + (offer.teamTierLevel * 350),
-                currentTournamentName = tournamentNameForTier(newTier, career.season),
-                currentTournamentStage = "Групповой этап",
+                fanbase = career.fanbase + (offer.teamTierLevel * 420),
+                currentTournamentName = newTourney,
+                currentTournamentStage = "Четвертьфинал",
                 tournamentWinsInRun = 0,
                 currentOpponentTeamId = nextOpp?.teamId ?: career.currentOpponentTeamId
             )
             repository.updateCareer(updated)
-            repository.replaceRosterForTeam(career.id, newTier, role)
+            if (proTeam != null) {
+                repository.replaceRosterFromProTeam(career.id, proTeam, role)
+            }
+            if (nextOpp != null) {
+                val bracket = repository.generateTournamentBracket(
+                    careerId = career.id,
+                    tournamentName = newTourney,
+                    myTeamTag = offer.teamTag,
+                    myTeamName = offer.teamName,
+                    firstOpponentTag = nextOpp.tag,
+                    firstOpponentName = nextOpp.name,
+                    allTeams = allTeams
+                )
+                repository.replaceTournamentBracket(career.id, bracket)
+            }
             repository.deleteOffer(offer.id)
 
+            val badgeText = if (offer.isTrialOffer) "ПРОСМОТР" else "ТРАНСФЕР"
+            val newsText = if (offer.isTrialOffer) {
+                "${offer.teamName} пригласили ${career.nickname} на испытательный срок (3 матча)! Удачи в новом составе!"
+            } else {
+                "ОФИЦИАЛЬНО: ${career.nickname} подписал контракт с ${offer.teamName} (${newTier.shortLabel})! Зарплата $${offer.weeklySalary}/нед."
+            }
             repository.insertSocialPost(
                 SocialPostEntity(
                     careerId = career.id,
-                    authorName = "HLTV Transfer News",
-                    authorHandle = "@hltv_transfers",
-                    badge = "ТРАНСФЕР",
-                    content = "ОФИЦИАЛЬНО: ${career.nickname} переходит в ${offer.teamName} (${newTier.shortLabel})! Зарплата $${offer.weeklySalary}/нед.",
-                    likes = Random.nextInt(450, 2800),
-                    weekLabel = "С${career.season} • Нед ${career.week}"
+                    authorName = "HLTV.org Transfers",
+                    authorHandle = "@hltvorg",
+                    badge = badgeText,
+                    content = newsText,
+                    likes = Random.nextInt(550, 3400),
+                    weekLabel = career.formattedDate
                 )
             )
-            postBanner("Добро пожаловать в ${offer.teamName}! Бонус +$${offer.signingBonus}.")
+            postBanner("Переход в ${offer.teamName} оформлен! Бонус +$${offer.signingBonus}.")
         }
     }
 
@@ -511,21 +793,37 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // =========================================================================
-    // TACTICAL MATCH TABLET FLOW
+    // CS2 MATCH SIMULATION (3 MODES: TABLET / BROADCAST / FAST SIM)
     // =========================================================================
 
-    fun startUpcomingMatch() {
+    fun startUpcomingMatch(mode: MatchViewMode = _settings.value.defaultMatchMode) {
         val career = activeCareer.value ?: return
+        if (career.teamStatusName == TeamStatus.FREE_AGENT.name) {
+            postBanner("Сначала подпиши контракт в разделе «Контракт», чтобы выступать на турнирах!")
+            return
+        }
+        if (career.teamStatusName == TeamStatus.BENCHED.name) {
+            postBanner("Ты на скамейке запасных! Потренируйся, чтобы вернуть доверие тренера (65%+).")
+            return
+        }
         if (career.weekMatchPlayed) {
-            postBanner("Матч этой недели уже сыгран — переходи к следующей неделе!")
+            postBanner("Матч этой недели уже сыгран — переходи к следующей неделе.")
             return
         }
         val currentTeams = leagueTeams.value
         val opponent = currentTeams.find { it.teamId == career.currentOpponentTeamId }
             ?: currentTeams.firstOrNull { it.teamId != career.teamId }
             ?: return
-        val match = TacticalMatchEngine.createMatch(career, teammates.value, opponent)
-        _activeMatch.value = match
+        _activeMatch.value = TacticalMatchEngine.createMatch(career, teammates.value, opponent, mode)
+    }
+
+    fun switchActiveMatchMode(newMode: MatchViewMode) {
+        val current = _activeMatch.value ?: return
+        if (newMode == MatchViewMode.FAST_SIM) {
+            _activeMatch.value = TacticalMatchEngine.fastSimulateToEnd(current.copy(viewMode = newMode))
+        } else {
+            _activeMatch.value = current.copy(viewMode = newMode)
+        }
     }
 
     fun onSelectBuyOption(option: BuyOption) {
@@ -556,6 +854,11 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         _activeMatch.value = TacticalMatchEngine.prepareNextRound(match)
     }
 
+    fun onBroadcastNextRound() {
+        val match = _activeMatch.value ?: return
+        _activeMatch.value = TacticalMatchEngine.simulateSingleBroadcastRound(match)
+    }
+
     fun onFastSimMatch() {
         val match = _activeMatch.value ?: return
         _activeMatch.value = TacticalMatchEngine.fastSimulateToEnd(match)
@@ -569,52 +872,90 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val isWin = match.playerScore > match.opponentScore
             val rating = match.rating21
-            val isMvp = isWin && rating >= 1.18f
+            val isMvp = isWin && rating >= 1.16f
             val tier = CompetitiveTier.fromLevel(career.teamTierLevel)
 
-            // Tournament progression: Group (0) -> Semifinal (1) -> Grand Final (2) -> Champion!
+            // Update Tournament Bracket & progression
+            val prevStageIdx = career.tournamentWinsInRun.coerceIn(0, 2)
             var winsInRun = if (isWin) career.tournamentWinsInRun + 1 else 0
             var trophies = career.trophiesCount
             var majors = career.majorTrophies
-            var prizeMoney = if (isWin) (tier.prizePoolPerWin / 4) else 0
+            var prizeMoney = if (isWin) (tier.prizePoolPerWin / 4 + career.winBonus) else 0
+            var wonTrophyNow = false
             var nextStage = when (winsInRun) {
-                0 -> "Групповой этап"
+                0 -> "Четвертьфинал"
                 1 -> "Полуфинал"
                 2 -> "ГРАНД-ФИНАЛ"
-                else -> "Групповой этап"
+                else -> "Четвертьфинал"
             }
-            var wonTrophyNow = false
             if (winsInRun >= 3) {
                 wonTrophyNow = true
                 trophies += 1
                 if (tier == CompetitiveTier.MAJOR) majors += 1
                 prizeMoney += tier.prizePoolPerWin
                 winsInRun = 0
-                nextStage = "Групповой этап"
+                nextStage = "Четвертьфинал"
+            }
+
+            // Update bracket table visually
+            val currentBracket = repository.getTournamentBracket(career.id)
+            if (currentBracket.isNotEmpty()) {
+                val updatedBracket = currentBracket.map { bm ->
+                    if (bm.roundStage == prevStageIdx && bm.isPlayerMatch) {
+                        bm.copy(scoreA = match.playerScore, scoreB = match.opponentScore)
+                    } else if (isWin && bm.roundStage == prevStageIdx + 1 && bm.slotIndex == 0) {
+                        bm.copy(teamATag = career.teamTag, teamAName = career.teamName, isPlayerMatch = true)
+                    } else bm
+                }
+                repository.replaceTournamentBracket(career.id, updatedBracket)
+            }
+
+            // Trial evaluation or Bench warning
+            var newStatus = career.teamStatusName
+            var newTrialLeft = career.trialMatchesLeft
+            val newCoachTrust = (career.coachTrust + match.coachTrustDelta + if (isWin) 3 else -3).coerceIn(10, 100)
+            var statusNews: String? = null
+
+            if (newStatus == TeamStatus.TRIAL.name) {
+                newTrialLeft = (newTrialLeft - 1).coerceAtLeast(0)
+                if (newTrialLeft == 0) {
+                    if (career.averageRating >= 0.96f || rating >= 1.04f) {
+                        newStatus = TeamStatus.STARTER.name
+                        statusNews = "${career.nickname} успешно прошёл испытательный срок и закреплён в основе ${career.teamName}!"
+                    } else {
+                        newStatus = TeamStatus.BENCHED.name
+                        statusNews = "${career.teamName} перевели ${career.nickname} на скамейку после неудачного просмотра."
+                    }
+                }
+            } else if (newStatus == TeamStatus.STARTER.name && newCoachTrust <= 28 && !isWin && rating < 0.85f) {
+                newStatus = TeamStatus.BENCHED.name
+                statusNews = "Тренер ${career.teamName} временно перевёл ${career.nickname} на скамейку из-за спада формы."
             }
 
             val fanDelta = if (isWin) {
-                ((rating * 110f) + (if (isMvp) 160 else 0) + (if (wonTrophyNow) 550 else 0)).roundToInt()
+                ((rating * 120f) + (if (isMvp) 180 else 0) + (if (wonTrophyNow) 650 else 0)).roundToInt()
             } else {
                 (rating * 25f).roundToInt()
             }
 
-            // Update Map Mastery slightly from official match
             val mapMap = career.mapMasteryMap().toMutableMap()
-            val curM = mapMap[match.mapSpec.id] ?: 55
-            mapMap[match.mapSpec.id] = (curM + if (isWin) 2 else 1).coerceAtMost(99)
+            mapMap[match.mapSpec.id] = ((mapMap[match.mapSpec.id] ?: 55) + if (isWin) 2 else 1).coerceAtMost(99)
 
-            val newFlowStreak = if (isWin && rating >= 1.10f) career.flowStreak + 1 else 0
-            val formDelta = if (isWin) ((rating - 0.9f) * 14f).roundToInt().coerceIn(2, 12) else -5
+            val formDelta = if (isWin) ((rating - 0.9f) * 14f).roundToInt().coerceIn(2, 12) else -6
+            val moraleDelta = if (isWin) 6 else -7
 
             val updatedCareer = career.copy(
                 money = career.money + prizeMoney,
+                totalPrizeMoney = career.totalPrizeMoney + prizeMoney,
                 energy = (career.energy - 22).coerceAtLeast(5),
                 tilt = match.liveTilt,
+                morale = (career.morale + moraleDelta).coerceIn(15, 100),
                 form = (career.form + formDelta).coerceIn(25, 100),
-                flowStreak = newFlowStreak,
-                demoPrepBonus = 0, // consumed for this match
-                coachTrust = (career.coachTrust + match.coachTrustDelta + if (isWin) 3 else -2).coerceIn(10, 100),
+                flowStreak = if (isWin && rating >= 1.10f) career.flowStreak + 1 else 0,
+                demoPrepBonus = 0,
+                teamStatusName = newStatus,
+                trialMatchesLeft = newTrialLeft,
+                coachTrust = newCoachTrust,
                 teamChemistry = (career.teamChemistry + if (isWin) 3 else -2).coerceIn(15, 100),
                 reputation = (career.reputation + if (isMvp) 4 else if (isWin) 2 else 0 + if (wonTrophyNow) 8 else 0).coerceAtMost(100),
                 fanbase = career.fanbase + fanDelta,
@@ -624,6 +965,7 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 totalKills = career.totalKills + match.kills,
                 totalDeaths = career.totalDeaths + match.deaths,
                 totalAdrSum = career.totalAdrSum + match.adr,
+                totalKastSum = career.totalKastSum + match.kastPercent,
                 totalRatingSum = career.totalRatingSum + rating,
                 mvpCount = career.mvpCount + if (isMvp) 1 else 0,
                 trophiesCount = trophies,
@@ -649,6 +991,7 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                     deaths = match.deaths,
                     assists = match.assists,
                     adr = match.adr,
+                    kast = match.kastPercent,
                     hsPercent = match.hsPercent,
                     rating = rating,
                     isMvp = isMvp,
@@ -656,16 +999,16 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
 
-            // Update league rankings
+            // Update global HLTV-style ranking
             val teams = repository.getLeagueTeams(career.id).map { t ->
                 when (t.teamId) {
                     career.teamId -> t.copy(
-                        points = (t.points + if (isWin) (35 + if (wonTrophyNow) 80 else 0) else -12).coerceAtLeast(10),
+                        points = (t.points + if (isWin) (38 + if (wonTrophyNow) 95 else 0) else -14).coerceAtLeast(10),
                         wins = t.wins + if (isWin) 1 else 0,
                         losses = t.losses + if (isWin) 0 else 1
                     )
                     match.opponentTeamId -> t.copy(
-                        points = (t.points + if (isWin) -10 else 30).coerceAtLeast(10),
+                        points = (t.points + if (isWin) -12 else 32).coerceAtLeast(10),
                         wins = t.wins + if (isWin) 0 else 1,
                         losses = t.losses + if (isWin) 1 else 0
                     )
@@ -681,24 +1024,41 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
             }
             repository.updateLeagueTeams(teams)
 
-            // Post-match news
+            // Generate event-driven news
             val postText = when {
-                wonTrophyNow -> "ЧЕМПИОНЫ! ${career.teamName} забирают ${match.tournamentName}! ${career.nickname} закончил финал с рейтингом ${"%.2f".format(rating)}!"
-                isMvp -> "MVP матча! ${career.nickname} разнёс ${match.opponentTeamName} на ${match.mapSpec.name} (${match.kills}-${match.deaths}, Rating ${"%.2f".format(rating)})."
+                wonTrophyNow -> "ЧЕМПИОНЫ ${match.tournamentName}! ${career.teamName} поднимают кубок! ${career.nickname} оформил Rating ${"%.2f".format(rating)} (KAST ${match.kastPercent.roundToInt()}%)."
+                isMvp -> "MVP матча! ${career.nickname} привёл ${career.teamName} к победе над ${match.opponentTeamName} (${match.kills}-${match.deaths}, Rating ${"%.2f".format(rating)})."
                 isWin -> "${career.teamTag} обыгрывают ${match.opponentTeamTag} (${match.playerScore}:${match.opponentScore}) на ${match.mapSpec.name}."
-                else -> "${career.teamTag} уступают ${match.opponentTeamTag} (${match.playerScore}:${match.opponentScore}). Фанаты ждут реванша."
+                else -> "${career.teamTag} уступают ${match.opponentTeamTag} (${match.playerScore}:${match.opponentScore}). Требуется разбор ошибок."
             }
             repository.insertSocialPost(
                 SocialPostEntity(
                     careerId = career.id,
-                    authorName = "CS2 Live Desk",
-                    authorHandle = "@cs2_livedesk",
-                    badge = if (wonTrophyNow) "ТРОФЕЙ" else "МАТЧ",
+                    authorName = "HLTV.org Live",
+                    authorHandle = "@hltvorg",
+                    badge = if (wonTrophyNow) "ТРОФЕЙ" else if (isMvp) "MVP" else "МАТЧ",
                     content = postText,
-                    likes = (fanDelta * 2 + Random.nextInt(80, 350)),
-                    weekLabel = "С${career.season} • Нед ${career.week}"
+                    likes = fanDelta * 2 + Random.nextInt(90, 420),
+                    weekLabel = career.formattedDate
                 )
             )
+            statusNews?.let { sn ->
+                repository.insertSocialPost(
+                    SocialPostEntity(
+                        careerId = career.id,
+                        authorName = "CS2 Insider",
+                        authorHandle = "@cs2_insider",
+                        badge = "СОСТАВ",
+                        content = sn,
+                        likes = Random.nextInt(200, 900),
+                        weekLabel = career.formattedDate
+                    )
+                )
+            }
+
+            if (wonTrophyNow && _settings.value.autoSaveEnabled) {
+                repository.createBackupSnapshot(updatedCareer, "Авто-бэкап (Кубок ${match.tournamentName})")
+            }
 
             _activeMatch.value = null
             _pendingInterview.value = PendingInterview(
@@ -707,9 +1067,9 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 scoreLine = "${match.playerScore}:${match.opponentScore}",
                 rating = rating,
                 question = if (isWin) {
-                    "Вы обыграли ${match.opponentTeamName} со счётом ${match.playerScore}:${match.opponentScore}, твой рейтинг ${"%.2f".format(rating)}. Что скажешь фанатам и соперникам?"
+                    "Победа над ${match.opponentTeamName} (${match.playerScore}:${match.opponentScore}), твой Rating ${"%.2f".format(rating)} и KAST ${match.kastPercent.roundToInt()}%. Что скажешь фанатам?"
                 } else {
-                    "Тяжёлое поражение от ${match.opponentTeamName} (${match.playerScore}:${match.opponentScore}). Чего не хватило команде сегодня?"
+                    "Обидное поражение от ${match.opponentTeamName} (${match.playerScore}:${match.opponentScore}). Как команда планирует вернуться?"
                 }
             )
             if (wonTrophyNow) {
@@ -729,19 +1089,20 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                     reputation = (career.reputation + 2).coerceAtMost(100)
                 )
                 InterviewTone.SHOWMAN -> career.copy(
-                    fanbase = career.fanbase + Random.nextInt(180, 480),
+                    fanbase = career.fanbase + Random.nextInt(200, 520),
                     reputation = (career.reputation + 5).coerceAtMost(100),
                     coachTrust = (career.coachTrust - 1).coerceAtLeast(10)
                 )
                 InterviewTone.COLD_GRINDER -> career.copy(
                     form = (career.form + 6).coerceAtMost(100),
+                    morale = (career.morale + 5).coerceAtMost(100),
                     tilt = (career.tilt - 8).coerceAtLeast(0)
                 )
             }
             val quote = when (tone) {
-                InterviewTone.HUMBLE -> "«Команда сегодня отработала на максимум, уважение ${interview.opponentName} за борьбу.»"
-                InterviewTone.SHOWMAN -> "«Мы на другом уровне. Пусть ${interview.opponentName} ещё потренируются перед реваншем!»"
-                InterviewTone.COLD_GRINDER -> "«Цифры не важны, пока кубок не в руках. Иду разбирать демки.»"
+                InterviewTone.HUMBLE -> "«Команда сегодня отработала идеально, уважение ${interview.opponentName} за игру.»"
+                InterviewTone.SHOWMAN -> "«Мы просто на другом уровне. Пусть ${interview.opponentName} лучше готовятся к реваншу!»"
+                InterviewTone.COLD_GRINDER -> "«Личный рейтинг не важен без кубка. Уже иду разбирать демки.»"
             }
             repository.updateCareer(updated)
             repository.insertSocialPost(
@@ -750,18 +1111,18 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                     authorName = "Студия аналитики",
                     authorHandle = "@procircuit_desk",
                     badge = "ИНТЕРВЬЮ",
-                    content = "${career.nickname} после матча (${interview.scoreLine}): $quote",
-                    likes = Random.nextInt(140, 1200),
-                    weekLabel = "С${career.season} • Нед ${career.week}"
+                    content = "${career.nickname} (${interview.scoreLine}): $quote",
+                    likes = Random.nextInt(160, 1400),
+                    weekLabel = career.formattedDate
                 )
             )
             _pendingInterview.value = null
-            postBanner("Интервью вышло в эфир!")
+            postBanner("Послематчевое интервью опубликовано!")
         }
     }
 
     // =========================================================================
-    // ADVANCE TO NEXT WEEK
+    // ADVANCE CALENDAR WEEK
     // =========================================================================
 
     fun advanceToNextWeek() {
@@ -772,96 +1133,154 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
             val sponsorPayout = if (sponsor != null && career.sponsorWeeksLeft > 0) sponsor.weeklyPayout else 0
             val nextSponsorWeeks = (career.sponsorWeeksLeft - 1).coerceAtLeast(0)
 
+            // Advance realistic calendar date by +7 days
+            var nextDay = career.inGameDay + 7
+            var nextMonth = career.inGameMonth
+            var nextYear = career.inGameYear
+            var nextAge = career.age
+            if (nextDay > 28) {
+                nextDay -= 28
+                nextMonth += 1
+                if (nextMonth > 12) {
+                    nextMonth = 1
+                    nextYear += 1
+                    nextAge += 1
+                }
+            }
+
             var nextWeek = career.week + 1
             var nextSeason = career.season
-            var nextAge = career.age
             if (nextWeek > 12) {
                 nextWeek = 1
                 nextSeason += 1
-                if (nextSeason % 2 == 1) nextAge += 1
             }
+
+            // Form slump check if over-fatigued
+            val slumpPenalty = if (career.energy < 25) -5 else 0
 
             val allTeams = repository.getLeagueTeams(career.id)
             val tier = CompetitiveTier.fromLevel(career.teamTierLevel)
             val nextOpponent = pickOpponentForTier(allTeams, career.teamId, career.teamTierLevel)
             val nextMap = GameCatalog.maps.random()
 
-            // Refresh teammates weekly interaction flag
+            // Refresh weekly teammate flags
             repository.getTeammates(career.id).forEach { tm ->
                 if (tm.interactedThisWeek) repository.updateTeammate(tm.copy(interactedThisWeek = false))
             }
 
-            // Expire old transfer offers
+            // Expire old offers
             repository.getOffers(career.id).forEach { offer ->
-                if (offer.expiresInWeeks <= 1) {
-                    repository.deleteOffer(offer.id)
-                } else {
-                    repository.updateOffer(offer.copy(expiresInWeeks = offer.expiresInWeeks - 1))
-                }
+                if (offer.expiresInWeeks <= 1) repository.deleteOffer(offer.id)
+                else repository.updateOffer(offer.copy(expiresInWeeks = offer.expiresInWeeks - 1))
             }
 
+            val weeklyLivingCost = 120
             val weeklyIncome = career.weeklySalary + sponsorPayout
+            val netDelta = weeklyIncome - weeklyLivingCost
             val energyGain = 24 + bonuses.energyRecoveryBonus
+
+            // Refresh tournament bracket when starting fresh tournament run
+            val tourneyName = if (career.tournamentWinsInRun == 0) {
+                GameCatalog.tournamentCircuitName(tier, nextSeason, nextWeek / 3)
+            } else {
+                career.currentTournamentName
+            }
+            if (career.tournamentWinsInRun == 0 && nextOpponent != null) {
+                val newBracket = repository.generateTournamentBracket(
+                    careerId = career.id,
+                    tournamentName = tourneyName,
+                    myTeamTag = career.teamTag,
+                    myTeamName = career.teamName,
+                    firstOpponentTag = nextOpponent.tag,
+                    firstOpponentName = nextOpponent.name,
+                    allTeams = allTeams
+                )
+                repository.replaceTournamentBracket(career.id, newBracket)
+            }
+
             val updated = career.copy(
                 season = nextSeason,
                 week = nextWeek,
+                inGameDay = nextDay,
+                inGameMonth = nextMonth,
+                inGameYear = nextYear,
                 age = nextAge,
                 actionPointsLeft = 3,
-                money = career.money + weeklyIncome,
-                contractWeeksLeft = (career.contractWeeksLeft - 1).coerceAtLeast(1),
+                money = (career.money + netDelta).coerceAtLeast(0),
+                totalExpenses = career.totalExpenses + weeklyLivingCost,
+                contractWeeksLeft = if (career.teamStatusName == TeamStatus.FREE_AGENT.name) 0 else (career.contractWeeksLeft - 1).coerceAtLeast(1),
                 energy = (career.energy + energyGain).coerceAtMost(100),
-                tilt = (career.tilt - (6 + bonuses.tiltResistBonus / 2)).coerceAtLeast(0),
+                tilt = (career.tilt - (6 + bonuses.moraleResistBonus / 2)).coerceAtLeast(0),
+                form = (career.form + slumpPenalty).coerceIn(25, 100),
                 activeSponsorId = if (nextSponsorWeeks == 0) null else career.activeSponsorId,
                 sponsorWeeksLeft = nextSponsorWeeks,
                 weekMatchPlayed = false,
-                currentTournamentName = tournamentNameForTier(tier, nextSeason),
+                currentTournamentName = tourneyName,
                 currentOpponentTeamId = nextOpponent?.teamId ?: career.currentOpponentTeamId,
                 nextMapId = nextMap.id
             )
             repository.updateCareer(updated)
 
-            // Chance to receive a scouting transfer offer from same or higher tier
+            if (nextWeek % 4 == 0 && _settings.value.autoSaveEnabled) {
+                repository.createBackupSnapshot(updated, "Авто-бэкап (${updated.formattedDate})")
+            }
+
             val gotOffer = tryGenerateTransferOffer(updated, forceShowcase = false)
-            val offerHint = if (gotOffer) " + Новый оффер в разделе «Команда»!" else ""
-            postBanner("Сезон $nextSeason • Неделя $nextWeek. Зарплата +$$weeklyIncome$offerHint")
+            val offerNote = if (gotOffer) " • Новый оффер в разделе «Контракт»!" else ""
+            postBanner("${updated.formattedDate}: доход +$$weeklyIncome, расходы -$$weeklyLivingCost$offerNote")
         }
     }
 
     private suspend fun tryGenerateTransferOffer(career: CareerEntity, forceShowcase: Boolean): Boolean {
         val existingOffers = repository.getOffers(career.id)
         if (existingOffers.size >= 3) return false
-        if (!forceShowcase && career.matchesPlayed < 1) return false
+        if (!forceShowcase && career.matchesPlayed < 1 && career.teamStatusName != TeamStatus.FREE_AGENT.name) return false
 
-        val readiness = career.overallSkill + ((career.averageRating - 1.0f) * 28f).toInt() + (career.reputation / 6)
-        val chance = if (forceShowcase) 82 else 36
+        val readiness = career.overallSkill + ((career.averageRating - 1.0f) * 30f).toInt() + (career.reputation / 6)
+        val chance = if (forceShowcase || career.teamStatusName == TeamStatus.FREE_AGENT.name) 88 else 38
         if (Random.nextInt(100) >= chance) return false
 
         val targetTierLevel = when {
-            readiness >= 84 -> 4
-            readiness >= 74 -> 3
-            readiness >= 63 -> 2
+            readiness >= 82 -> 4
+            readiness >= 72 -> 3
+            readiness >= 62 -> 2
             else -> 1
         }.coerceAtMost((career.teamTierLevel + 1).coerceAtMost(4))
 
-        val candidates = GameCatalog.teams.filter {
+        val candidates = _rosterDatabase.value.teams.filter {
             it.tier.level == targetTierLevel &&
                 it.teamId != career.teamId &&
                 existingOffers.none { off -> off.teamId == it.teamId }
         }
         val picked = candidates.randomOrNull() ?: return false
+        val isTrial = targetTierLevel > career.teamTierLevel && Random.nextBoolean()
+
         val offer = TransferOfferEntity(
             careerId = career.id,
             teamId = picked.teamId,
             teamName = picked.name,
             teamTag = picked.tag,
             teamTierLevel = picked.tier.level,
-            weeklySalary = (picked.baseSalary * Random.nextDouble(0.95, 1.2)).roundToInt(),
-            signingBonus = picked.baseSalary * 2,
-            contractWeeks = listOf(8, 12, 16).random(),
+            weeklySalary = (picked.baseSalary * Random.nextDouble(0.92, 1.18)).roundToInt(),
+            signingBonus = if (isTrial) picked.baseSalary / 2 else picked.baseSalary * 2,
+            winBonus = (picked.baseSalary / 5).coerceAtLeast(200),
+            contractWeeks = if (isTrial) 6 else listOf(10, 12, 16).random(),
             promisedRoleName = career.roleName,
+            isTrialOffer = isTrial,
             expiresInWeeks = 3
         )
         repository.insertOffer(offer)
+        repository.insertSocialPost(
+            SocialPostEntity(
+                careerId = career.id,
+                authorName = "CS2 Rumors",
+                authorHandle = "@cs2_rumors",
+                badge = "ИНТЕРЕС",
+                content = "По слухам, ${picked.name} проявили интерес к ${career.nickname} (${if (isTrial) "приглашение на просмотр" else "прямой оффер"}).",
+                likes = Random.nextInt(190, 980),
+                weekLabel = career.formattedDate
+            )
+        )
         return true
     }
 
@@ -873,12 +1292,5 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         val sameTier = teams.filter { it.tierLevel == tierLevel && it.teamId != myTeamId }
         if (sameTier.isNotEmpty()) return sameTier.random()
         return teams.filter { it.teamId != myTeamId }.randomOrNull()
-    }
-
-    private fun tournamentNameForTier(tier: CompetitiveTier, season: Int): String = when (tier) {
-        CompetitiveTier.TIER_3 -> "Региональный Кубок С$season"
-        CompetitiveTier.TIER_2 -> "Challengers Series С$season"
-        CompetitiveTier.TIER_1 -> "ProCircuit Masters С$season"
-        CompetitiveTier.MAJOR -> "WORLD MAJOR CHAMPIONSHIP С$season"
     }
 }

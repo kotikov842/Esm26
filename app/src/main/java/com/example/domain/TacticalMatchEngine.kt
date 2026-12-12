@@ -11,6 +11,12 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
+enum class MatchViewMode(val title: String, val subtitle: String) {
+    TACTICAL_TABLET("Поэтапный планшет", "2D радар, закупка и тактика в каждом раунде"),
+    TEXT_BROADCAST("Текстовый репортаж", "Живой пошаговый эфир и разбор событий раундов"),
+    FAST_SIM("Быстрая симуляция", "Мгновенный расчёт матча с полной статистикой CS2")
+}
+
 enum class MatchPhase {
     BUY_PHASE,
     TACTIC_PHASE,
@@ -89,8 +95,17 @@ data class KillFeedEntry(
     val weapon: String
 )
 
+data class MatchCommentaryLine(
+    val roundNumber: Int,
+    val scoreAfter: String,
+    val headline: String,
+    val detail: String,
+    val isPositive: Boolean
+)
+
 data class MatchState(
     val mapSpec: TacticalMapSpec,
+    val viewMode: MatchViewMode = MatchViewMode.TACTICAL_TABLET,
     val tournamentName: String,
     val tournamentStage: String,
     val playerNickname: String,
@@ -124,31 +139,37 @@ data class MatchState(
     val availableTactics: List<TacticalAction> = emptyList(),
     val microSituation: MicroSituation? = null,
 
-    // Radar Visuals
+    // Radar & Commentary
     val actors: List<RadarActor> = emptyList(),
     val smokes: List<RadarSmoke> = emptyList(),
     val bombPoint: MapPoint? = null,
     val activeZoneHighlight: TacticalZone? = null,
     val killFeed: List<KillFeedEntry> = emptyList(),
+    val commentaryLog: List<MatchCommentaryLine> = emptyList(),
     val roundHeadline: String = "Раунд 1 — Пистолетный. Выбери стартовый закуп.",
     val roundDetail: String = "Команда готова к выходу. Капитан ждёт твоего решения.",
     val lastRoundWon: Boolean? = null,
 
-    // Live Player Telemetry
+    // Live CS2 Player Telemetry (Kills, Deaths, Assists, K/D, ADR, KAST%, HS%, MVP, Rating 2.1)
     val kills: Int = 0,
     val deaths: Int = 0,
     val assists: Int = 0,
     val headshots: Int = 0,
+    val kastRounds: Int = 0,
     val totalDamage: Int = 0,
     val clutchesWon: Int = 0,
     val openingKills: Int = 0,
     val liveTilt: Int = 12,
     val coachTrustDelta: Int = 0,
-    val allyNames: List<String> = listOf("karr1x", "s1ren", "m0nesk", "b1tzy")
+    val allyNames: List<String> = listOf("donk", "sh1ro", "zont1x", "magixx")
 ) {
     val roundsCompleted: Int get() = playerScore + opponentScore
+    val kdRatio: Float
+        get() = if (deaths == 0) kills.toFloat() else kills.toFloat() / deaths.toFloat()
     val adr: Float
         get() = if (roundsCompleted == 0) 0f else totalDamage.toFloat() / roundsCompleted
+    val kastPercent: Float
+        get() = if (roundsCompleted == 0) 0f else (kastRounds.toFloat() / roundsCompleted) * 100f
     val hsPercent: Int
         get() = if (kills == 0) 0 else ((headshots.toFloat() / kills) * 100f).roundToInt()
     val rating21: Float
@@ -157,9 +178,10 @@ data class MatchState(
             val kpr = kills.toFloat() / r
             val dpr = deaths.toFloat() / r
             val apr = assists.toFloat() / r
-            val adrFactor = adr / 76f
-            val raw = 0.55f + (kpr * 0.62f) - (dpr * 0.34f) + (apr * 0.16f) + (adrFactor * 0.24f) +
-                (clutchesWon * 0.05f) + (openingKills * 0.02f)
+            val kastFactor = (kastPercent / 100f) * 0.25f
+            val adrFactor = (adr / 78f) * 0.22f
+            val raw = 0.42f + (kpr * 0.58f) - (dpr * 0.30f) + (apr * 0.14f) +
+                kastFactor + adrFactor + (clutchesWon * 0.04f) + (openingKills * 0.02f)
             return raw.coerceIn(0.35f, 2.35f)
         }
     val isPistolRound: Boolean
@@ -171,21 +193,23 @@ object TacticalMatchEngine {
     fun createMatch(
         career: CareerEntity,
         teammates: List<TeammateEntity>,
-        opponent: LeagueTeamEntity
+        opponent: LeagueTeamEntity,
+        viewMode: MatchViewMode = MatchViewMode.TACTICAL_TABLET
     ): MatchState {
         val mapSpec = GameCatalog.mapById(career.nextMapId)
-        val role = PlayerRole.entries.find { it.name == career.roleName } ?: PlayerRole.ENTRY
+        val role = PlayerRole.entries.find { it.name == career.roleName } ?: PlayerRole.RIFLER
         val effPower = GearBonusCalculator.effectiveCombatPower(career, mapSpec.id)
         val playersOnly = teammates.filter { !it.isCoach }
         val allyAvg = if (playersOnly.isEmpty()) effPower else {
             ((playersOnly.sumOf { it.rating } + effPower) / (playersOnly.size + 1))
         }
-        val allyNames = playersOnly.map { it.nickname }.ifEmpty { listOf("karr1x", "s1ren", "m0nesk", "b1tzy") }
+        val allyNames = playersOnly.map { it.nickname }.ifEmpty { listOf("kestrel", "f1x", "n0va", "sh1ft") }
         val startCT = Random.nextBoolean()
 
         val initialActors = buildSpawnActors(mapSpec, startCT, career.nickname, allyNames)
-        return MatchState(
+        val baseState = MatchState(
             mapSpec = mapSpec,
+            viewMode = viewMode,
             tournamentName = career.currentTournamentName,
             tournamentStage = career.currentTournamentStage,
             playerNickname = career.nickname,
@@ -208,6 +232,11 @@ object TacticalMatchEngine {
             roundHeadline = "Раунд 1 • Пистолетный (${if (startCT) "Защита CT" else "Атака T"})",
             roundDetail = "Карта ${mapSpec.name}. Сделай закуп на $800 и задай темп матчу."
         )
+        return if (viewMode == MatchViewMode.FAST_SIM) {
+            fastSimulateToEnd(baseState)
+        } else {
+            baseState
+        }
     }
 
     fun availableBuyOptions(state: MatchState): List<BuyOption> {
@@ -215,7 +244,6 @@ object TacticalMatchEngine {
             return listOf(BuyOption.PISTOL_KEVLAR, BuyOption.PISTOL_UTILITY, BuyOption.ECO_SAVE)
         }
         if (state.survivedWithRifle) {
-            // Player kept weapon from last round, cheaper re-buy options
             return listOf(BuyOption.FULL_BUY, BuyOption.AWP_BUY, BuyOption.ECO_SAVE)
         }
         return listOf(BuyOption.FULL_BUY, BuyOption.AWP_BUY, BuyOption.FORCE_BUY, BuyOption.ECO_SAVE)
@@ -241,20 +269,23 @@ object TacticalMatchEngine {
     }
 
     private fun generateTacticsForRound(state: MatchState, buy: BuyOption): List<TacticalAction> {
-        val powerDiff = (state.effectivePlayerPower + buy.firepowerBonus - state.opponentPower)
-        val baseChance = (52 + powerDiff + ((state.teamChemistry - 55) / 4) - (state.liveTilt / 8)).coerceIn(22, 86)
+        val teamFactor = (state.teamAvgPower - state.opponentPower) * 0.55f
+        val personalFactor = (state.effectivePlayerPower + buy.firepowerBonus - state.opponentPower) * 0.55f
+        val baseChance = (51 + teamFactor + personalFactor + ((state.teamChemistry - 55) / 5f) - (state.liveTilt / 9f))
+            .roundToInt()
+            .coerceIn(22, 86)
 
-        val roleBonusA = if (state.playerRole == PlayerRole.ENTRY || state.playerRole == PlayerRole.AWPER) 6 else 2
+        val roleBonusA = if (state.playerRole == PlayerRole.ENTRY || state.playerRole == PlayerRole.RIFLER) 6 else 2
         val roleBonusMid = if (state.playerRole == PlayerRole.AWPER || state.playerRole == PlayerRole.IGL) 7 else 2
         val roleBonusSupp = if (state.playerRole == PlayerRole.SUPPORT || state.playerRole == PlayerRole.IGL) 8 else 3
-        val roleBonusLurk = if (state.playerRole == PlayerRole.LURKER) 9 else 1
+        val roleBonusLurk = if (state.playerRole == PlayerRole.LURKER) 9 else 2
 
         return if (state.isPlayerCT) {
             listOf(
                 TacticalAction(
                     id = "ct_anchor_a",
                     title = "Опорник плэнта A",
-                    subtitle = "Держать ключевой угол на A и встречать выход соперника",
+                    subtitle = "Держать ключевой угол на A и встречать выход атаки",
                     zone = TacticalZone.A_SITE,
                     iglRecommended = state.playerRole != PlayerRole.LURKER,
                     riskLabel = "Средний риск",
@@ -262,7 +293,7 @@ object TacticalMatchEngine {
                 ),
                 TacticalAction(
                     id = "ct_mid_control",
-                    title = "Агрессивный контроль Мида",
+                    title = "Контроль Мида",
                     subtitle = "Занять центр карты под флешку и сломать тайминги атаки",
                     zone = TacticalZone.MID,
                     iglRecommended = state.playerRole == PlayerRole.AWPER || state.playerRole == PlayerRole.IGL,
@@ -272,7 +303,7 @@ object TacticalMatchEngine {
                 TacticalAction(
                     id = "ct_support_b",
                     title = "Стяжка и гранаты на B",
-                    subtitle = "Отбросить дымы на точку B и разменять тиммейта",
+                    subtitle = "Замедлить выход дымами на B и разменять тиммейта",
                     zone = TacticalZone.B_SITE,
                     iglRecommended = state.playerRole == PlayerRole.SUPPORT,
                     riskLabel = "Надёжно",
@@ -280,12 +311,12 @@ object TacticalMatchEngine {
                 ),
                 TacticalAction(
                     id = "ct_hero_push",
-                    title = "Дерзкий поджим в спину (Hero Play)",
-                    subtitle = "Проигнорировать колл IGL и поджать врага в одиночку ради 2+ фрагов",
+                    title = "Поджим в спину (Hero Play)",
+                    subtitle = "Сыграть на инициативе в одиночку ради двойного фрага",
                     zone = TacticalZone.FLANK,
                     iglRecommended = false,
                     riskLabel = "Высокий риск",
-                    estimatedWinChance = (baseChance + roleBonusLurk - 9).coerceIn(18, 78),
+                    estimatedWinChance = (baseChance + roleBonusLurk - 8).coerceIn(18, 78),
                     isHeroPlay = true
                 )
             )
@@ -296,7 +327,7 @@ object TacticalMatchEngine {
                     title = "Быстрый выход на плэнт A",
                     subtitle = "Раскидать смоки и ворваться на A первым номером",
                     zone = TacticalZone.A_SITE,
-                    iglRecommended = state.playerRole == PlayerRole.ENTRY || state.playerRole == PlayerRole.SUPPORT,
+                    iglRecommended = state.playerRole == PlayerRole.ENTRY || state.playerRole == PlayerRole.RIFLER,
                     riskLabel = "Агрессия",
                     estimatedWinChance = (baseChance + roleBonusA).coerceIn(25, 90)
                 ),
@@ -321,11 +352,11 @@ object TacticalMatchEngine {
                 TacticalAction(
                     id = "t_hero_dry",
                     title = "Соло-дуэль на миду (Hero Play)",
-                    subtitle = "Сыграть от себя без раскидки и забрать ранний фраг",
+                    subtitle = "Пойти в дуэль на чистом аиме ради раннего энтри-фрага",
                     zone = TacticalZone.FLANK,
                     iglRecommended = false,
                     riskLabel = "Риск / Хайлайт",
-                    estimatedWinChance = (baseChance - 8).coerceIn(18, 78),
+                    estimatedWinChance = (baseChance - 7).coerceIn(18, 78),
                     isHeroPlay = true
                 )
             )
@@ -343,9 +374,9 @@ object TacticalMatchEngine {
             else -> if (Random.nextBoolean()) state.mapSpec.aSite else state.mapSpec.bSite
         }
 
-        // Trigger a clutch / retake / pivotal micro-decision on ~55% of rounds (or crucial match points)
         val isMatchPoint = state.playerScore >= 11 || state.opponentScore >= 11 || state.isOvertime
-        val triggerMicro = isMatchPoint || state.isPistolRound || Random.nextFloat() < 0.52f
+        val triggerMicro = state.viewMode == MatchViewMode.TACTICAL_TABLET &&
+            (isMatchPoint || state.isPistolRound || Random.nextFloat() < 0.48f)
 
         if (triggerMicro) {
             val micro = buildMicroSituation(state, action, buy)
@@ -379,7 +410,10 @@ object TacticalMatchEngine {
             )
         }
 
-        return resolveRound(state.copy(selectedTactic = action, actors = tacticalActors, smokes = smokes, activeZoneHighlight = targetZone), null)
+        return resolveRound(
+            state.copy(selectedTactic = action, actors = tacticalActors, smokes = smokes, activeZoneHighlight = targetZone),
+            null
+        )
     }
 
     private fun buildMicroSituation(
@@ -397,14 +431,14 @@ object TacticalMatchEngine {
         return when {
             state.isPlayerCT && roll == 0 -> MicroSituation(
                 title = "Клатч 1v2 на ретейке",
-                description = "Бомба установлена на $zoneName. Осталось 22 секунды, оба врага в пост-плэнте.",
+                description = "Бомба установлена на $zoneName. Осталось 22 секунды, оба врага на пост-плэнте.",
                 alliesAlive = 1,
                 enemiesAlive = 2,
                 bombPlantedZone = action.zone,
                 choices = listOf(
-                    MicroChoice("fake_defuse", "Фейк-дефьюз и префаер", "Выманить первого игрока звуком дефьюза и забрать дуэль", "Интеллект", 8, 25),
-                    MicroChoice("wide_swing", "Широкий выход на стрельбе", "Положиться на чистый аим и резко выбить позицию", "Механика", 4, 35),
-                    MicroChoice("save_gun", "Сейв оружия в углу", "Отдать раунд, но сохранить винтовку ($buy) на следующий", "Экономика", -40, 0, saveWeaponMode = true)
+                    MicroChoice("fake_defuse", "Фейк-дефьюз и префаер", "Выманить первого игрока звуком дефьюза", "Интеллект", 8, 25),
+                    MicroChoice("wide_swing", "Широкий выход на стрельбе", "Положиться на чистый аим и резко выбить угол", "Механика", 4, 35),
+                    MicroChoice("save_gun", "Сейв оружия в углу", "Сохранить винтовку (${buy.weaponLabel}) на следующий раунд", "Экономика", -40, 0, saveWeaponMode = true)
                 )
             )
             !state.isPlayerCT && roll == 1 -> MicroSituation(
@@ -414,28 +448,43 @@ object TacticalMatchEngine {
                 enemiesAlive = 2,
                 bombPlantedZone = action.zone,
                 choices = listOf(
-                    MicroChoice("crossfire", "Перекрёстный огонь с тиммейтом", "Сыграть на размен по таймингу (бонус от химии команды)", "Команда", 10, 18),
-                    MicroChoice("off_angle", "Нестандартный офф-англ", "Словить опорника на неожиданности и сделать двойной фраг", "Риск", 5, 32),
-                    MicroChoice("play_time", "Играть от времени и дыма", "Не вступать в дуэль, тянуть секунды до взрыва", "Надёжно", 7, 10)
+                    MicroChoice("crossfire", "Перекрёстный огонь с тиммейтом", "Сыграть на размен по таймингу (бонус химии)", "Команда", 10, 18),
+                    MicroChoice("off_angle", "Нестандартный офф-англ", "Словить опорника и сделать двойной фраг", "Риск", 5, 32),
+                    MicroChoice("play_time", "Играть от времени и дыма", "Тянуть секунды до взрыва бомбы", "Надёжно", 7, 10)
                 )
             )
             else -> MicroSituation(
                 title = "Решающая дуэль в $zoneName",
-                description = "Размены идут 3 на 3. Лидер соперника выходит на тебя с префаером.",
+                description = "Размены идут 3 на 3. Звезда соперника выходит на тебя с префаером.",
                 alliesAlive = 3,
                 enemiesAlive = 3,
                 bombPlantedZone = null,
                 choices = listOf(
                     MicroChoice("counter_flash", "Ответная поп-флешка + выход", "Ослепить соперника и безопасно забрать фраг", "Утилити", 9, 24),
-                    MicroChoice("headshot_duel", "Жёсткий пик в голову", "Взять дуэль чистым рефлексом ради прорыва раунда", "Аим", 4, 36),
-                    MicroChoice("fall_back", "Отойти под размен", "Отдать позицию, сохранить HP и дождаться стяжки команды", "Сейвово", 6, 12)
+                    MicroChoice("headshot_duel", "Жёсткий пик в голову", "Взять дуэль чистым рефлексом ради прорыва", "Аим", 4, 36),
+                    MicroChoice("fall_back", "Отойти под размен", "Сохранить HP и дождаться стяжки тиммейтов", "Сейвово", 6, 12)
                 )
             )
         }
     }
 
-    fun applyMicroChoice(state: MatchState, choice: MicroChoice): MatchState {
-        return resolveRound(state, choice)
+    fun applyMicroChoice(state: MatchState, choice: MicroChoice): MatchState = resolveRound(state, choice)
+
+    fun simulateSingleBroadcastRound(currentState: MatchState): MatchState {
+        var s = currentState
+        if (s.phase == MatchPhase.MATCH_COMPLETE) return s
+        if (s.phase == MatchPhase.ROUND_RESULT) {
+            s = prepareNextRound(s)
+        }
+        val options = availableBuyOptions(s)
+        val bestAffordable = options.firstOrNull { opt ->
+            effectiveBuyCost(s, opt) <= s.playerBank && opt != BuyOption.ECO_SAVE
+        } ?: BuyOption.ECO_SAVE
+        s = applyBuySelection(s, bestAffordable)
+        val recommended = s.availableTactics.firstOrNull { it.iglRecommended }
+            ?: s.availableTactics.maxByOrNull { it.estimatedWinChance }
+            ?: s.availableTactics.first()
+        return resolveRound(s.copy(selectedTactic = recommended), null)
     }
 
     private fun resolveRound(state: MatchState, microChoice: MicroChoice?): MatchState {
@@ -447,20 +496,19 @@ object TacticalMatchEngine {
         val microMod = microChoice?.successMod ?: 0
         val chemMod = if (microChoice?.id == "crossfire") (state.teamChemistry - 50) / 5 else 0
         val flowMod = if (state.isFlowActive) 6 else 0
+        val randomEventShift = Random.nextInt(-6, 7)
 
         val finalWinChance = if (microChoice?.saveWeaponMode == true) {
             8
         } else {
-            (baseWinChance + microMod + chemMod + flowMod).coerceIn(10, 93)
+            (baseWinChance + microMod + chemMod + flowMod + randomEventShift).coerceIn(10, 93)
         }
 
         val wonRound = Random.nextInt(100) < finalWinChance
-
-        // Calculate player's individual kills, deaths, assists, damage
         val killSkill = (state.effectivePlayerPower + buy.firepowerBonus + (microChoice?.killBonusChance ?: 0) - state.opponentPower)
         var roundKills = when {
             microChoice?.saveWeaponMode == true -> if (Random.nextFloat() < 0.25f) 1 else 0
-            wonRound && isHero -> Random.nextInt(1, 4) // 1..3 hero kills
+            wonRound && isHero -> Random.nextInt(1, 4)
             wonRound -> {
                 val roll = Random.nextInt(100) + killSkill
                 when {
@@ -473,30 +521,30 @@ object TacticalMatchEngine {
             else -> {
                 val roll = Random.nextInt(100) + killSkill
                 when {
-                    roll > 95 -> 2
-                    roll > 52 -> 1
+                    roll > 96 -> 2
+                    roll > 54 -> 1
                     else -> 0
                 }
             }
-        }
-        roundKills = roundKills.coerceIn(0, 4)
+        }.coerceIn(0, 4)
 
         val playerDied = when {
             microChoice?.saveWeaponMode == true -> Random.nextFloat() < 0.15f
-            wonRound -> Random.nextFloat() < (if (state.playerRole == PlayerRole.ENTRY || isHero) 0.48f else 0.28f)
+            wonRound -> Random.nextFloat() < (if (state.playerRole == PlayerRole.ENTRY || isHero) 0.46f else 0.27f)
             else -> Random.nextFloat() < 0.84f
         }
         val roundDeaths = if (playerDied) 1 else 0
         val roundAssists = if (Random.nextFloat() < (0.28f + (buy.utilityBonus * 0.03f))) 1 else 0
-        val roundHeadshots = (0 until roundKills).count { Random.nextFloat() < (0.42f + (state.effectivePlayerPower / 350f)) }
-        val roundDamage = (roundKills * Random.nextInt(82, 108) + roundAssists * Random.nextInt(32, 65) + Random.nextInt(0, 28)).coerceAtMost(420)
+        val traded = playerDied && Random.nextFloat() < (0.35f + state.teamChemistry / 220f)
+        val earnedKast = roundKills > 0 || roundAssists > 0 || !playerDied || traded
+        val roundHeadshots = (0 until roundKills).count { Random.nextFloat() < (0.43f + (state.effectivePlayerPower / 360f)) }
+        val roundDamage = (roundKills * Random.nextInt(82, 108) + roundAssists * Random.nextInt(32, 65) + Random.nextInt(0, 26)).coerceAtMost(420)
         val wonClutch = wonRound && (state.microSituation?.alliesAlive == 1) && roundKills >= 1
         val gotOpening = roundKills >= 1 && (state.playerRole == PlayerRole.ENTRY || state.playerRole == PlayerRole.AWPER || isHero) && Random.nextFloat() < 0.45f
 
         val newPlayerScore = state.playerScore + if (wonRound) 1 else 0
         val newOpponentScore = state.opponentScore + if (wonRound) 0 else 1
 
-        // Tilt & Coach Trust adjustments
         val tiltDelta = when {
             wonClutch -> -7
             wonRound && roundKills >= 2 -> -4
@@ -512,13 +560,11 @@ object TacticalMatchEngine {
             else -> 0
         }
 
-        // Economy update
         val nextLossStreak = if (wonRound) 0 else (state.lossStreak + 1).coerceAtMost(4)
         val roundIncome = if (wonRound) 3250 else (1400 + nextLossStreak * 500)
         val killReward = roundKills * (if (buy == BuyOption.AWP_BUY) 100 else 300)
         val updatedBank = (state.playerBank + roundIncome + killReward).coerceAtMost(16000)
 
-        // Build kill feed for visual immersion
         val weaponName = when (buy) {
             BuyOption.AWP_BUY -> "AWP"
             BuyOption.FULL_BUY -> if (state.isPlayerCT) "M4A1-S" else "AK-47"
@@ -560,7 +606,6 @@ object TacticalMatchEngine {
             )
         }
 
-        // Check match end (MR12: first to 13, or OT win by 2 after 12-12)
         val isMatchOver = checkMatchOver(newPlayerScore, newOpponentScore)
         val nextPhase = if (isMatchOver) MatchPhase.MATCH_COMPLETE else MatchPhase.ROUND_RESULT
 
@@ -569,16 +614,26 @@ object TacticalMatchEngine {
             isMatchOver -> "ПОРАЖЕНИЕ ${newPlayerScore}:${newOpponentScore}"
             wonClutch -> "КЛАТЧ ВЗЯТ! Раунд за ${state.playerTeamTag}"
             wonRound -> "Раунд ${state.roundNumber} выигран (${newPlayerScore}:${newOpponentScore})"
-            microChoice?.saveWeaponMode == true -> "Оружие сохранено • Раунд за ${state.opponentTeamTag}"
+            microChoice?.saveWeaponMode == true -> "Сейв оружия • Раунд за ${state.opponentTeamTag}"
             else -> "Раунд ${state.roundNumber} проигран (${newPlayerScore}:${newOpponentScore})"
         }
         val summaryDetail = buildString {
-            append("Твой импакт: $roundKills фрагов, $roundDamage урона")
+            append("${state.playerNickname}: $roundKills фрагов ($weaponName), $roundDamage урона")
             if (roundAssists > 0) append(", $roundAssists ассист")
-            if (wonClutch) append(" • +1 клатч!")
-            if (isHero && !wonRound) append(" • Тренер недоволен нарушением колла.")
-            if (isHero && wonRound && roundKills >= 2) append(" • Трибуны взрываются от твоего хайлайта!")
+            if (wonClutch) append(" • КЛАТЧ!")
+            else if (gotOpening) append(" • Энтри-фраг")
+            if (isHero && !wonRound) append(" • Тренер недоволен риском")
         }
+
+        val newCommentary = listOf(
+            MatchCommentaryLine(
+                roundNumber = state.roundNumber,
+                scoreAfter = "$newPlayerScore:$newOpponentScore",
+                headline = summaryHeadline,
+                detail = summaryDetail,
+                isPositive = wonRound
+            )
+        ) + state.commentaryLog
 
         val resolvedActors = state.actors.map { actor ->
             when {
@@ -598,6 +653,7 @@ object TacticalMatchEngine {
             microSituation = null,
             actors = resolvedActors,
             killFeed = feed.take(5),
+            commentaryLog = newCommentary.take(36),
             roundHeadline = summaryHeadline,
             roundDetail = summaryDetail,
             lastRoundWon = wonRound,
@@ -605,6 +661,7 @@ object TacticalMatchEngine {
             deaths = state.deaths + roundDeaths,
             assists = state.assists + roundAssists,
             headshots = state.headshots + roundHeadshots,
+            kastRounds = state.kastRounds + if (earnedKast) 1 else 0,
             totalDamage = state.totalDamage + roundDamage,
             clutchesWon = state.clutchesWon + if (wonClutch) 1 else 0,
             openingKills = state.openingKills + if (gotOpening) 1 else 0,
@@ -652,7 +709,7 @@ object TacticalMatchEngine {
             activeZoneHighlight = null,
             killFeed = emptyList(),
             roundHeadline = headline,
-            roundDetail = "Оцени свой бюджет ($${nextBank}) и выбери закуп на раунд."
+            roundDetail = "Бюджет $$nextBank — выбери закуп на раунд."
         )
     }
 
@@ -661,27 +718,7 @@ object TacticalMatchEngine {
         var safetyGuard = 0
         while (s.phase != MatchPhase.MATCH_COMPLETE && safetyGuard < 45) {
             safetyGuard++
-            if (s.phase == MatchPhase.ROUND_RESULT) {
-                s = prepareNextRound(s)
-            }
-            if (s.phase == MatchPhase.BUY_PHASE) {
-                val options = availableBuyOptions(s)
-                val bestAffordable = options.firstOrNull { opt ->
-                    val cost = effectiveBuyCost(s, opt)
-                    cost <= s.playerBank && opt != BuyOption.ECO_SAVE
-                } ?: BuyOption.ECO_SAVE
-                s = applyBuySelection(s, bestAffordable)
-            }
-            if (s.phase == MatchPhase.TACTIC_PHASE) {
-                val recommended = s.availableTactics.firstOrNull { it.iglRecommended }
-                    ?: s.availableTactics.maxByOrNull { it.estimatedWinChance }
-                    ?: s.availableTactics.first()
-                s = resolveRound(s.copy(selectedTactic = recommended), null)
-            }
-            if (s.phase == MatchPhase.MICRO_DECISION) {
-                val bestChoice = s.microSituation?.choices?.maxByOrNull { it.successMod }
-                s = resolveRound(s, bestChoice)
-            }
+            s = simulateSingleBroadcastRound(s)
         }
         return s
     }
@@ -691,7 +728,6 @@ object TacticalMatchEngine {
         if (pScore == 12 && oScore == 12) return false
         if (pScore >= 13 && oScore < 12) return true
         if (oScore >= 13 && pScore < 12) return true
-        // Overtime: win by 2 with at least 16, or every 3-round OT block
         return (pScore >= 16 || oScore >= 16) && abs(pScore - oScore) >= 2
     }
 
@@ -755,7 +791,10 @@ object TacticalMatchEngine {
                 spread[idx % spread.size]
             } else {
                 val eBase = spread[(idx + 1) % spread.size]
-                MapPoint((eBase.x + Random.nextFloat() * 0.08f - 0.04f).coerceIn(0.1f, 0.9f), (eBase.y + Random.nextFloat() * 0.08f - 0.04f).coerceIn(0.1f, 0.9f))
+                MapPoint(
+                    (eBase.x + Random.nextFloat() * 0.08f - 0.04f).coerceIn(0.1f, 0.9f),
+                    (eBase.y + Random.nextFloat() * 0.08f - 0.04f).coerceIn(0.1f, 0.9f)
+                )
             }
             actor.copy(position = target, isAlive = true)
         }

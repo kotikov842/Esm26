@@ -64,7 +64,7 @@ interface CareerDao {
     suspend fun deleteOffersForCareer(careerId: Long)
 
     // Match History
-    @Query("SELECT * FROM match_history WHERE careerId = :careerId ORDER BY timestampMs DESC LIMIT 40")
+    @Query("SELECT * FROM match_history WHERE careerId = :careerId ORDER BY timestampMs DESC LIMIT 50")
     fun observeMatchHistory(careerId: Long): Flow<List<MatchHistoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -73,8 +73,8 @@ interface CareerDao {
     @Query("DELETE FROM match_history WHERE careerId = :careerId")
     suspend fun deleteMatchHistoryForCareer(careerId: Long)
 
-    // Social Posts
-    @Query("SELECT * FROM social_posts WHERE careerId = :careerId ORDER BY timestampMs DESC LIMIT 35")
+    // Social Posts & News
+    @Query("SELECT * FROM social_posts WHERE careerId = :careerId ORDER BY timestampMs DESC LIMIT 45")
     fun observeSocialPosts(careerId: Long): Flow<List<SocialPostEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -98,4 +98,40 @@ interface CareerDao {
 
     @Query("DELETE FROM league_teams WHERE careerId = :careerId")
     suspend fun deleteLeagueTeamsForCareer(careerId: Long)
+
+    // Training Logs
+    @Query("SELECT * FROM training_logs WHERE careerId = :careerId ORDER BY timestampMs DESC LIMIT 20")
+    fun observeTrainingLogs(careerId: Long): Flow<List<TrainingLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrainingLog(log: TrainingLogEntity)
+
+    @Query("DELETE FROM training_logs WHERE careerId = :careerId")
+    suspend fun deleteTrainingLogsForCareer(careerId: Long)
+
+    // Tournament Bracket
+    @Query("SELECT * FROM tournament_brackets WHERE careerId = :careerId ORDER BY roundStage ASC, slotIndex ASC")
+    fun observeTournamentBracket(careerId: Long): Flow<List<TournamentMatchEntity>>
+
+    @Query("SELECT * FROM tournament_brackets WHERE careerId = :careerId")
+    suspend fun getTournamentBracket(careerId: Long): List<TournamentMatchEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTournamentMatches(matches: List<TournamentMatchEntity>)
+
+    @Query("DELETE FROM tournament_brackets WHERE careerId = :careerId")
+    suspend fun deleteTournamentBracketForCareer(careerId: Long)
+
+    // Career Backups
+    @Query("SELECT * FROM career_backups WHERE careerId = :careerId ORDER BY createdAtMs DESC LIMIT 10")
+    fun observeBackups(careerId: Long): Flow<List<CareerBackupEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBackup(backup: CareerBackupEntity)
+
+    @Query("DELETE FROM career_backups WHERE id = :backupId")
+    suspend fun deleteBackup(backupId: Long)
+
+    @Query("DELETE FROM career_backups WHERE careerId = :careerId")
+    suspend fun deleteBackupsForCareer(careerId: Long)
 }
