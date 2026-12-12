@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.CareerEntity
+import com.example.data.model.GraphicsQuality
 import com.example.data.roster.RosterDatabaseSnapshot
 import com.example.domain.MatchViewMode
 import com.example.ui.components.HudMetricTile
@@ -281,13 +282,21 @@ fun DatabaseScreen(
                                 size = 38.dp
                             )
                             Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = team.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (active) EsportsTeal else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (team.isFictional) {
+                                        PillTag("ИГРОВАЯ", MajorGold)
+                                    }
+                                }
                                 Text(
-                                    text = team.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (active) EsportsTeal else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "${team.region} • Сила ${team.basePower}",
+                                    text = "#${team.worldRank} • ${team.region} • OVR ${team.averageRating}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -316,7 +325,8 @@ fun DatabaseScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     OrgCrestBadge(
                                         tag = selectedTeam.tag,
@@ -325,9 +335,18 @@ fun DatabaseScreen(
                                         size = 48.dp
                                     )
                                     Column {
-                                        Text(selectedTeam.name, style = MaterialTheme.typography.headlineSmall)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(selectedTeam.name, style = MaterialTheme.typography.headlineSmall)
+                                            PillTag(
+                                                text = if (selectedTeam.isFictional) "ИГРОВАЯ ОРГАНИЗАЦИЯ" else "РЕАЛЬНАЯ CS2",
+                                                color = if (selectedTeam.isFictional) MajorGold else FlowEmerald
+                                            )
+                                        }
                                         Text(
-                                            "${selectedTeam.country} (${selectedTeam.region}) • Тренер: ${selectedTeam.coachName} (${selectedTeam.coachCountry})",
+                                            "${selectedTeam.country} (${selectedTeam.region}) • #${selectedTeam.worldRank} • Тренер: ${selectedTeam.coachName} (${selectedTeam.coachCountry})",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -415,9 +434,38 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             TacticalCard(modifier = Modifier.weight(1f)) {
-                Text("Режим просмотра матчей по умолчанию", style = MaterialTheme.typography.titleSmall, color = EsportsTeal)
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Качество 3D-графики (OpenGL ES 3.0)", style = MaterialTheme.typography.titleSmall, color = EsportsTeal)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GraphicsQuality.entries.forEach { quality ->
+                        FilterChip(
+                            selected = settings.graphicsQuality == quality,
+                            onClick = { onUpdateSettings { it.copy(graphicsQuality = quality) } },
+                            label = { Text(quality.title) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = EsportsTeal
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("settings_3d_${quality.name.lowercase()}")
+                        )
+                    }
+                }
+                Text(
+                    text = settings.graphicsQuality.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Text("Запасной режим тактического планшета", style = MaterialTheme.typography.titleSmall, color = MajorGold)
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MatchViewMode.entries.forEach { mode ->
                         FilterChip(
                             selected = settings.defaultMatchMode == mode,

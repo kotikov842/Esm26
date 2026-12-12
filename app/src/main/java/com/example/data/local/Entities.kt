@@ -13,6 +13,8 @@ data class CareerEntity(
     val age: Int = 17,
     val region: String = "СНГ",
     val roleName: String,
+    val preferredPositionName: String = "MID_ROTATOR",
+    val startPathName: String = "ACADEMY_PLAYER",
     val archetypeName: String,
     val difficultyName: String = "PRO",
     val potential: Int = 88,
@@ -31,6 +33,8 @@ data class CareerEntity(
     val winBonus: Int = 200,
     val contractWeeksLeft: Int = 12,
     val renewalTargetRating: Float = 1.02f,
+    val contractExpectation: String = "Закрепиться в основе и держать Rating 1.02+",
+    val shortTermGoal: String = "Провести тренировку с составом и подготовиться к первому официальному матчу",
     val totalPrizeMoney: Int = 0,
     val totalExpenses: Int = 0,
 

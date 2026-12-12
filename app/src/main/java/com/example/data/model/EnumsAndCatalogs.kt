@@ -42,6 +42,78 @@ enum class TeamStatus(val title: String, val badge: String) {
     FREE_AGENT("Свободный агент", "СВОБ. АГЕНТ")
 }
 
+enum class PreferredPosition(val title: String, val shortLabel: String, val hint: String) {
+    A_ANCHOR("Опорник A", "A-Site", "Защита ключевых подходов к плэнту A"),
+    B_ANCHOR("Опорник B", "B-Site", "Удержание узких проходов и ретейк B"),
+    MID_ROTATOR("Контроль Мида", "Mid", "Быстрые ротации и ранние дуэли в центре"),
+    STAR_PACK("Ударная группа", "Pack", "Выход на плэнты в основной связке атаки"),
+    EXTREME_LURK("Фланговый люрк", "Lurk", "Поиск таймингов на противоположном краю карты")
+}
+
+enum class CareerStartPath(
+    val title: String,
+    val badge: String,
+    val subtitle: String,
+    val startingMoneyBonus: Int,
+    val startingRepBonus: Int,
+    val eligibleTierRange: IntRange
+) {
+    FREE_AGENT(
+        title = "Свободный агент",
+        badge = "СВОБОДНЫЙ ПОИСК",
+        subtitle = "Начни без клуба, изучи рынок и сам выбери первую команду или просмотр.",
+        startingMoneyBonus = 400,
+        startingRepBonus = 2,
+        eligibleTierRange = 1..2
+    ),
+    ACADEMY_PLAYER(
+        title = "Игрок академии",
+        badge = "АКАДЕМИЯ",
+        subtitle = "Надёжный старт в молодёжном составе с фокусом на тренировки и рост химии.",
+        startingMoneyBonus = 200,
+        startingRepBonus = 5,
+        eligibleTierRange = 1..1
+    ),
+    PROSPECT_TALENT(
+        title = "Перспективный талант",
+        badge = "ПРОСПЕКТ",
+        subtitle = "Топ FACEIT ELO: сразу несколько предложений от Тир-3 и Тир-2 организаций.",
+        startingMoneyBonus = 700,
+        startingRepBonus = 10,
+        eligibleTierRange = 1..2
+    )
+}
+
+enum class GraphicsQuality(
+    val title: String,
+    val subtitle: String,
+    val shadowDetail: Boolean,
+    val particleMultiplier: Float,
+    val gridLines: Int
+) {
+    LOW("Низкое", "Максимальный FPS и экономия батареи", false, 0.5f, 6),
+    MEDIUM("Среднее", "Баланс детализации и плавности 60 FPS", true, 0.85f, 10),
+    HIGH("Высокое", "Полное освещение, тени и максимум эффектов", true, 1.2f, 16)
+}
+
+enum class MatchFormat(val title: String, val mapsCount: Int) {
+    BO1("BO1 (MR12)", 1),
+    BO3("BO3 (Серия)", 3)
+}
+
+enum class TacticalGameplan(
+    val title: String,
+    val subtitle: String,
+    val aggressionMod: Float,
+    val utilityMod: Float,
+    val clutchMod: Float
+) {
+    DEFAULT_CONTROL("Дефолт и контроль карты", "Сбалансированный сбор инфы и выходы на 0:45", 0.0f, 0.08f, 0.04f),
+    FAST_EXECUTE("Агрессивные быстрые выходы", "Высокий темп, ранние дуэли и давление на плэнты", 0.14f, -0.02f, -0.02f),
+    LATE_TACTICAL("Поздние тактические сплиты", "Глубокая раскидка, фейки и игра от командной химии", -0.04f, 0.12f, 0.08f),
+    COUNTER_STRAT("Контр-тактика по демкам", "Адаптация под соперника (усилена после Demo Review)", 0.05f, 0.06f, 0.06f)
+}
+
 enum class TrainingIntensity(
     val title: String,
     val xpMult: Float,

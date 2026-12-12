@@ -14,16 +14,23 @@ import com.example.data.local.TournamentMatchEntity
 import com.example.data.local.TrainingLogEntity
 import com.example.data.local.TransferOfferEntity
 import com.example.data.model.CareerDifficulty
+import com.example.data.model.CareerStartPath
 import com.example.data.model.CompetitiveTier
 import com.example.data.model.EquipmentItem
 import com.example.data.model.GameCatalog
+import com.example.data.model.GraphicsQuality
+import com.example.data.model.MatchFormat
 import com.example.data.model.PlayStyle
 import com.example.data.model.PlayerRole
+import com.example.data.model.PreferredPosition
 import com.example.data.model.SponsorBlueprint
+import com.example.data.model.TacticalGameplan
 import com.example.data.model.TeamStatus
 import com.example.data.model.TrainingIntensity
 import com.example.data.model.TrainingType
 import com.example.data.repository.CareerRepository
+import com.example.data.repository.NegotiatedContractTerms
+import com.example.data.repository.StartingAttributeAllocation
 import com.example.data.roster.RosterDatabaseSnapshot
 import com.example.domain.BuyOption
 import com.example.domain.GearBonusCalculator
@@ -33,7 +40,12 @@ import com.example.domain.MatchViewMode
 import com.example.domain.MicroChoice
 import com.example.domain.TacticalAction
 import com.example.domain.TacticalMatchEngine
+import com.example.engine3d.Arena3DMatchEngine
+import com.example.engine3d.Arena3DMatchState
+import com.example.engine3d.CameraFocusMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +53,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -99,6 +112,7 @@ data class PendingInterview(
 
 data class AppSettings(
     val defaultMatchMode: MatchViewMode = MatchViewMode.TACTICAL_TABLET,
+    val graphicsQuality: GraphicsQuality = GraphicsQuality.MEDIUM,
     val autoSaveEnabled: Boolean = true,
     val showDetailedTelemetry: Boolean = true,
     val rosterEndpointUrl: String = ""
@@ -169,6 +183,14 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
     private val _activeMatch = MutableStateFlow<MatchState?>(null)
     val activeMatch: StateFlow<MatchState?> = _activeMatch.asStateFlow()
 
+    private val _preMatchPrepOpen = MutableStateFlow(false)
+    val preMatchPrepOpen: StateFlow<Boolean> = _preMatchPrepOpen.asStateFlow()
+
+    private val _active3DMatch = MutableStateFlow<Arena3DMatchState?>(null)
+    val active3DMatch: StateFlow<Arena3DMatchState?> = _active3DMatch.asStateFlow()
+
+    private var matchLoopJob: Job? = null
+
     private val _pendingInterview = MutableStateFlow<PendingInterview?>(null)
     val pendingInterview: StateFlow<PendingInterview?> = _pendingInterview.asStateFlow()
 
@@ -227,7 +249,11 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun returnToMainMenu() {
+        matchLoopJob?.cancel()
+        matchLoopJob = null
         _activeMatch.value = null
+        _active3DMatch.value = null
+        _preMatchPrepOpen.value = false
         _pendingInterview.value = null
         _currentScreen.value = AppScreen.MAIN_MENU
     }
@@ -241,7 +267,11 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         role: PlayerRole,
         playStyle: PlayStyle,
         startLevel: Int,
-        difficulty: CareerDifficulty
+        difficulty: CareerDifficulty,
+        preferredPosition: PreferredPosition = PreferredPosition.MID_ROTATOR,
+        startPath: CareerStartPath = CareerStartPath.ACADEMY_PLAYER,
+        allocation: StartingAttributeAllocation = StartingAttributeAllocation(),
+        negotiatedContract: NegotiatedContractTerms? = null
     ) {
         viewModelScope.launch {
             val id = repository.createNewCareer(
@@ -253,12 +283,22 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 role = role,
                 playStyle = playStyle,
                 startLevel = startLevel,
-                difficulty = difficulty
+                difficulty = difficulty,
+                preferredPosition = preferredPosition,
+                startPath = startPath,
+                allocation = allocation,
+                negotiatedContract = negotiatedContract
             )
             _activeCareerId.value = id
             _selectedTab.value = MainTab.HUB
+            _preMatchPrepOpen.value = false
+            _active3DMatch.value = null
             _currentScreen.value = AppScreen.IN_CAREER
-            postBanner("Карьера $nickname создана! Добро пожаловать на про-сцену CS2.")
+            val clubName = negotiatedContract?.let { nc ->
+                _rosterDatabase.value.teams.find { it.teamId == nc.teamId }?.name
+            }
+            val clubMsg = clubName ?: if (startPath == CareerStartPath.FREE_AGENT) "Рынок свободных агентов" else "новая команда"
+            postBanner("Карьера $nickname создана ($clubMsg)! Первые дни в клубе: изучи состав и план тренировок.")
         }
     }
 
@@ -793,9 +833,329 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // =========================================================================
-    // CS2 MATCH SIMULATION (3 MODES: TABLET / BROADCAST / FAST SIM)
+    // 3D MATCH ENGINE (PRE-MATCH PREP -> OPENGL ES 3.0 ARENA -> POST-MATCH)
     // =========================================================================
 
+    fun openPreMatchPrep() {
+        val career = activeCareer.value ?: return
+        if (career.teamStatusName == TeamStatus.FREE_AGENT.name) {
+            postBanner("Сначала подпиши контракт в разделе «Контракт», чтобы выступать на турнирах!")
+            return
+        }
+        if (career.teamStatusName == TeamStatus.BENCHED.name) {
+            postBanner("Ты на скамейке запасных! Потренируйся, чтобы вернуть доверие тренера (65%+).")
+            return
+        }
+        if (career.weekMatchPlayed) {
+            postBanner("Матч этой недели уже сыгран — переходи к следующей неделе.")
+            return
+        }
+        _preMatchPrepOpen.value = true
+    }
+
+    fun closePreMatchPrep() {
+        _preMatchPrepOpen.value = false
+    }
+
+    fun launch3DMatch(format: MatchFormat, gameplan: TacticalGameplan) {
+        val career = activeCareer.value ?: return
+        val currentTeams = leagueTeams.value
+        val opponent = currentTeams.find { it.teamId == career.currentOpponentTeamId }
+            ?: currentTeams.firstOrNull { it.teamId != career.teamId }
+            ?: return
+        val db = _rosterDatabase.value
+        val oppRecord = db.teams.find { it.teamId == opponent.teamId }
+        val myRecord = db.teams.find { it.teamId == career.teamId }
+
+        val match = Arena3DMatchEngine.createMatch(
+            career = career,
+            teammates = teammates.value,
+            opponentTeam = opponent,
+            opponentRecord = oppRecord,
+            myTeamRecord = myRecord,
+            format = format,
+            gameplan = gameplan
+        )
+        _preMatchPrepOpen.value = false
+        _active3DMatch.value = match
+        start3DMatchLoop()
+    }
+
+    private fun start3DMatchLoop() {
+        matchLoopJob?.cancel()
+        matchLoopJob = viewModelScope.launch {
+            while (isActive) {
+                delay(50L)
+                val current = _active3DMatch.value ?: break
+                if (current.isMatchComplete) break
+                if (!current.isPaused) {
+                    _active3DMatch.value = Arena3DMatchEngine.step(current, 0.05f)
+                }
+            }
+        }
+    }
+
+    fun toggle3DPause() {
+        val current = _active3DMatch.value ?: return
+        _active3DMatch.value = current.copy(isPaused = !current.isPaused)
+    }
+
+    fun set3DSpeed(speed: Float) {
+        val current = _active3DMatch.value ?: return
+        _active3DMatch.value = current.copy(speedMultiplier = speed.coerceIn(1f, 4f))
+    }
+
+    fun set3DCameraFocus(mode: CameraFocusMode) {
+        val current = _active3DMatch.value ?: return
+        _active3DMatch.value = current.copy(cameraFocus = mode)
+    }
+
+    fun fastSim3DMatch() {
+        val current = _active3DMatch.value ?: return
+        matchLoopJob?.cancel()
+        matchLoopJob = null
+        _active3DMatch.value = Arena3DMatchEngine.fastSimulateToEnd(current)
+    }
+
+    fun complete3DMatchAndSave() {
+        val match = _active3DMatch.value ?: return
+        val career = activeCareer.value ?: return
+        if (!match.isMatchComplete) return
+
+        matchLoopJob?.cancel()
+        matchLoopJob = null
+
+        viewModelScope.launch {
+            val user = match.userPlayer
+            val rounds = match.roundsCompleted.coerceAtLeast(1)
+            val isWin = match.playerScore > match.opponentScore
+            val rating = user.rating21(rounds)
+            val adr = user.adr(rounds)
+            val kast = user.kastPct(rounds)
+            val hs = user.hsPct()
+            val isMvp = match.mvpPlayer.isUser || (isWin && rating >= 1.18f)
+            val tier = CompetitiveTier.fromLevel(career.teamTierLevel)
+
+            val prevStageIdx = career.tournamentWinsInRun.coerceIn(0, 2)
+            var winsInRun = if (isWin) career.tournamentWinsInRun + 1 else 0
+            var trophies = career.trophiesCount
+            var majors = career.majorTrophies
+            var prizeMoney = if (isWin) (tier.prizePoolPerWin / 4 + career.winBonus) else 0
+            var wonTrophyNow = false
+            var nextStage = when (winsInRun) {
+                0 -> "Четвертьфинал"
+                1 -> "Полуфинал"
+                2 -> "ГРАНД-ФИНАЛ"
+                else -> "Четвертьфинал"
+            }
+            if (winsInRun >= 3) {
+                wonTrophyNow = true
+                trophies += 1
+                if (tier == CompetitiveTier.MAJOR) majors += 1
+                prizeMoney += tier.prizePoolPerWin
+                winsInRun = 0
+                nextStage = "Четвертьфинал"
+            }
+
+            val currentBracket = repository.getTournamentBracket(career.id)
+            if (currentBracket.isNotEmpty()) {
+                val updatedBracket = currentBracket.map { bm ->
+                    if (bm.roundStage == prevStageIdx && bm.isPlayerMatch) {
+                        bm.copy(scoreA = match.playerScore, scoreB = match.opponentScore)
+                    } else if (isWin && bm.roundStage == prevStageIdx + 1 && bm.slotIndex == 0) {
+                        bm.copy(teamATag = career.teamTag, teamAName = career.teamName, isPlayerMatch = true)
+                    } else bm
+                }
+                repository.replaceTournamentBracket(career.id, updatedBracket)
+            }
+
+            var newStatus = career.teamStatusName
+            var newTrialLeft = career.trialMatchesLeft
+            val coachTrustDelta = when {
+                isMvp -> 6
+                isWin && rating >= 1.0f -> 4
+                isWin -> 2
+                rating >= 1.08f -> 0
+                else -> -4
+            }
+            val newCoachTrust = (career.coachTrust + coachTrustDelta).coerceIn(10, 100)
+            var statusNews: String? = null
+
+            if (newStatus == TeamStatus.TRIAL.name) {
+                newTrialLeft = (newTrialLeft - 1).coerceAtLeast(0)
+                if (newTrialLeft == 0) {
+                    if (career.averageRating >= 0.96f || rating >= 1.04f) {
+                        newStatus = TeamStatus.STARTER.name
+                        statusNews = "${career.nickname} успешно прошёл испытательный срок и закреплён в основе ${career.teamName}!"
+                    } else {
+                        newStatus = TeamStatus.BENCHED.name
+                        statusNews = "${career.teamName} перевели ${career.nickname} на скамейку после неудачного просмотра."
+                    }
+                }
+            } else if (newStatus == TeamStatus.STARTER.name && newCoachTrust <= 28 && !isWin && rating < 0.85f) {
+                newStatus = TeamStatus.BENCHED.name
+                statusNews = "Тренер ${career.teamName} временно перевёл ${career.nickname} на скамейку из-за спада формы."
+            }
+
+            val fanDelta = if (isWin) {
+                ((rating * 125f) + (if (isMvp) 190 else 0) + (if (wonTrophyNow) 680 else 0)).roundToInt()
+            } else {
+                (rating * 28f).roundToInt()
+            }
+
+            val mapMap = career.mapMasteryMap().toMutableMap()
+            mapMap[match.mapId] = ((mapMap[match.mapId] ?: 55) + if (isWin) 2 else 1).coerceAtMost(99)
+
+            val formDelta = if (isWin) ((rating - 0.9f) * 14f).roundToInt().coerceIn(2, 12) else -5
+            val moraleDelta = if (isWin) 6 else -6
+            val chemDelta = if (isWin) 3 else -2
+
+            val updatedCareer = career.copy(
+                money = career.money + prizeMoney,
+                totalPrizeMoney = career.totalPrizeMoney + prizeMoney,
+                energy = (career.energy - 22).coerceAtLeast(5),
+                tilt = match.liveTilt,
+                morale = (career.morale + moraleDelta).coerceIn(15, 100),
+                form = (career.form + formDelta).coerceIn(25, 100),
+                flowStreak = if (isWin && rating >= 1.10f) career.flowStreak + 1 else 0,
+                demoPrepBonus = 0,
+                teamStatusName = newStatus,
+                trialMatchesLeft = newTrialLeft,
+                coachTrust = newCoachTrust,
+                teamChemistry = (career.teamChemistry + chemDelta).coerceIn(15, 100),
+                reputation = (career.reputation + if (isMvp) 4 else if (isWin) 2 else 0 + if (wonTrophyNow) 8 else 0).coerceAtMost(100),
+                fanbase = career.fanbase + fanDelta,
+                mapMasteryCsv = mapMap.entries.joinToString(",") { "${it.key}:${it.value}" },
+                matchesPlayed = career.matchesPlayed + 1,
+                matchesWon = career.matchesWon + if (isWin) 1 else 0,
+                totalKills = career.totalKills + user.kills,
+                totalDeaths = career.totalDeaths + user.deaths,
+                totalAdrSum = career.totalAdrSum + adr,
+                totalKastSum = career.totalKastSum + kast,
+                totalRatingSum = career.totalRatingSum + rating,
+                mvpCount = career.mvpCount + if (isMvp) 1 else 0,
+                trophiesCount = trophies,
+                majorTrophies = majors,
+                weekMatchPlayed = true,
+                currentTournamentStage = nextStage,
+                tournamentWinsInRun = winsInRun
+            )
+
+            repository.updateCareer(updatedCareer)
+            repository.insertMatch(
+                MatchHistoryEntity(
+                    careerId = career.id,
+                    season = career.season,
+                    week = career.week,
+                    tournamentName = match.tournamentName,
+                    opponentName = match.opponentTeamName,
+                    opponentTag = match.opponentTeamTag,
+                    mapName = match.mapName,
+                    playerScore = match.playerScore,
+                    opponentScore = match.opponentScore,
+                    kills = user.kills,
+                    deaths = user.deaths,
+                    assists = user.assists,
+                    adr = adr,
+                    kast = kast,
+                    hsPercent = hs,
+                    rating = rating,
+                    isMvp = isMvp,
+                    isWin = isWin
+                )
+            )
+
+            // Update teammate trust/synergy slightly based on match outcome
+            repository.getTeammates(career.id).forEach { tm ->
+                val trustShift = if (isWin) 2 else if (rating < 0.85f) -4 else -2
+                val synShift = if (isWin) 2 else 0
+                repository.updateTeammate(
+                    tm.copy(
+                        trust = (tm.trust + trustShift).coerceIn(15, 100),
+                        synergy = (tm.synergy + synShift).coerceIn(15, 100)
+                    )
+                )
+            }
+
+            // Update global HLTV-style ranking
+            val teams = repository.getLeagueTeams(career.id).map { t ->
+                when (t.teamId) {
+                    career.teamId -> t.copy(
+                        points = (t.points + if (isWin) (38 + if (wonTrophyNow) 95 else 0) else -14).coerceAtLeast(10),
+                        wins = t.wins + if (isWin) 1 else 0,
+                        losses = t.losses + if (isWin) 0 else 1
+                    )
+                    match.opponentTeamId -> t.copy(
+                        points = (t.points + if (isWin) -12 else 32).coerceAtLeast(10),
+                        wins = t.wins + if (isWin) 0 else 1,
+                        losses = t.losses + if (isWin) 1 else 0
+                    )
+                    else -> {
+                        val simWin = Random.nextBoolean()
+                        t.copy(
+                            points = (t.points + if (simWin) Random.nextInt(4, 18) else -Random.nextInt(2, 12)).coerceAtLeast(10),
+                            wins = t.wins + if (simWin) 1 else 0,
+                            losses = t.losses + if (simWin) 0 else 1
+                        )
+                    }
+                }
+            }
+            repository.updateLeagueTeams(teams)
+
+            val postText = when {
+                wonTrophyNow -> "ЧЕМПИОНЫ ${match.tournamentName}! ${career.teamName} берут трофей на ${match.mapName}! ${career.nickname}: Rating ${"%.2f".format(rating)} (KAST ${kast.roundToInt()}%)."
+                isMvp -> "MVP 3D-матча! ${career.nickname} привёл ${career.teamName} к победе над ${match.opponentTeamName} (${user.kills}-${user.deaths}, Rating ${"%.2f".format(rating)})."
+                isWin -> "${career.teamTag} обыгрывают ${match.opponentTeamTag} (${match.playerScore}:${match.opponentScore}) на ${match.mapName} (${match.format.title})."
+                else -> "${career.teamTag} уступают ${match.opponentTeamTag} (${match.playerScore}:${match.opponentScore}). Тренер назначил разбор демок."
+            }
+            repository.insertSocialPost(
+                SocialPostEntity(
+                    careerId = career.id,
+                    authorName = "HLTV.org Live",
+                    authorHandle = "@hltvorg",
+                    badge = if (wonTrophyNow) "ТРОФЕЙ" else if (isMvp) "MVP" else "МАТЧ",
+                    content = postText,
+                    likes = fanDelta * 2 + Random.nextInt(110, 480),
+                    weekLabel = career.formattedDate
+                )
+            )
+            statusNews?.let { sn ->
+                repository.insertSocialPost(
+                    SocialPostEntity(
+                        careerId = career.id,
+                        authorName = "CS2 Insider",
+                        authorHandle = "@cs2_insider",
+                        badge = "СОСТАВ",
+                        content = sn,
+                        likes = Random.nextInt(200, 900),
+                        weekLabel = career.formattedDate
+                    )
+                )
+            }
+
+            if (wonTrophyNow && _settings.value.autoSaveEnabled) {
+                repository.createBackupSnapshot(updatedCareer, "Авто-бэкап (Кубок ${match.tournamentName})")
+            }
+
+            _active3DMatch.value = null
+            _pendingInterview.value = PendingInterview(
+                opponentName = match.opponentTeamName,
+                isWin = isWin,
+                scoreLine = "${match.playerScore}:${match.opponentScore}",
+                rating = rating,
+                question = if (isWin) {
+                    "Победа над ${match.opponentTeamName} (${match.playerScore}:${match.opponentScore}), твой Rating ${"%.2f".format(rating)} и KAST ${kast.roundToInt()}%. Как оценишь игру состава?"
+                } else {
+                    "Тяжёлое поражение от ${match.opponentTeamName} (${match.playerScore}:${match.opponentScore}). Что нужно исправить к следующей неделе?"
+                }
+            )
+            if (wonTrophyNow) {
+                postBanner("КУБОК ТВОЙ! Призовые +$$prizeMoney и +$fanDelta фанатов!")
+            }
+        }
+    }
+
+    // Legacy 2D tactical tablet simulation (preserved for compatibility & unit tests)
     fun startUpcomingMatch(mode: MatchViewMode = _settings.value.defaultMatchMode) {
         val career = activeCareer.value ?: return
         if (career.teamStatusName == TeamStatus.FREE_AGENT.name) {
@@ -1150,22 +1510,65 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
 
             var nextWeek = career.week + 1
             var nextSeason = career.season
+            var offseasonTriggered = false
             if (nextWeek > 12) {
                 nextWeek = 1
                 nextSeason += 1
+                offseasonTriggered = true
             }
 
             // Form slump check if over-fatigued
             val slumpPenalty = if (career.energy < 25) -5 else 0
 
-            val allTeams = repository.getLeagueTeams(career.id)
+            var allTeams = repository.getLeagueTeams(career.id)
+            // Offseason rival roster shakeups & power recalibration
+            if (offseasonTriggered && allTeams.isNotEmpty()) {
+                allTeams = allTeams.map { t ->
+                    if (t.teamId == career.teamId) t
+                    else {
+                        val delta = Random.nextInt(-3, 4)
+                        t.copy(power = (t.power + delta).coerceIn(55, 95))
+                    }
+                }
+                repository.updateLeagueTeams(allTeams)
+                val spotlight = allTeams.filter { it.teamId != career.teamId }.randomOrNull()
+                repository.insertSocialPost(
+                    SocialPostEntity(
+                        careerId = career.id,
+                        authorName = "HLTV.org Offseason",
+                        authorHandle = "@hltvorg",
+                        badge = "МЕЖСЕЗОНЬЕ",
+                        content = "Старт Сезона $nextSeason! Крупные перестановки на сцене: ${spotlight?.name ?: "топ-клубы"} обновили игровой стиль и усилили состав перед новыми турнирами.",
+                        likes = Random.nextInt(450, 2100),
+                        weekLabel = "С$nextSeason Н$nextWeek"
+                    )
+                )
+            }
+
             val tier = CompetitiveTier.fromLevel(career.teamTierLevel)
             val nextOpponent = pickOpponentForTier(allTeams, career.teamId, career.teamTierLevel)
             val nextMap = GameCatalog.maps.random()
 
-            // Refresh weekly teammate flags
-            repository.getTeammates(career.id).forEach { tm ->
+            // Refresh weekly teammate flags & check locker room conflicts
+            val currentTeammates = repository.getTeammates(career.id)
+            var conflictPenalty = 0
+            currentTeammates.forEach { tm ->
                 if (tm.interactedThisWeek) repository.updateTeammate(tm.copy(interactedThisWeek = false))
+            }
+            val tenseMate = currentTeammates.firstOrNull { !it.isCoach && it.trust < 38 }
+            if (tenseMate != null) {
+                conflictPenalty = -3
+                repository.insertSocialPost(
+                    SocialPostEntity(
+                        careerId = career.id,
+                        authorName = "Инсайд из буткемпа",
+                        authorHandle = "@cs2_lockerroom",
+                        badge = "КОНФЛИКТ",
+                        content = "Напряжение в раздевалке ${career.teamTag}: у ${career.nickname} и ${tenseMate.nickname} возникли разногласия по ролям. Поговори в разделе «Контракт»!",
+                        likes = Random.nextInt(90, 420),
+                        weekLabel = "С$nextSeason Н$nextWeek"
+                    )
+                )
             }
 
             // Expire old offers
@@ -1198,6 +1601,12 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 repository.replaceTournamentBracket(career.id, newBracket)
             }
 
+            val refreshedGoal = if (offseasonTriggered) {
+                "Сезон $nextSeason: закрепиться в топ-рейтинге (${tier.shortLabel}) и выйти в финал турнира"
+            } else {
+                career.shortTermGoal
+            }
+
             val updated = career.copy(
                 season = nextSeason,
                 week = nextWeek,
@@ -1212,6 +1621,8 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 energy = (career.energy + energyGain).coerceAtMost(100),
                 tilt = (career.tilt - (6 + bonuses.moraleResistBonus / 2)).coerceAtLeast(0),
                 form = (career.form + slumpPenalty).coerceIn(25, 100),
+                teamChemistry = (career.teamChemistry + conflictPenalty).coerceIn(15, 100),
+                shortTermGoal = refreshedGoal,
                 activeSponsorId = if (nextSponsorWeeks == 0) null else career.activeSponsorId,
                 sponsorWeeksLeft = nextSponsorWeeks,
                 weekMatchPlayed = false,
@@ -1225,9 +1636,10 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 repository.createBackupSnapshot(updated, "Авто-бэкап (${updated.formattedDate})")
             }
 
-            val gotOffer = tryGenerateTransferOffer(updated, forceShowcase = false)
+            val gotOffer = tryGenerateTransferOffer(updated, forceShowcase = offseasonTriggered)
             val offerNote = if (gotOffer) " • Новый оффер в разделе «Контракт»!" else ""
-            postBanner("${updated.formattedDate}: доход +$$weeklyIncome, расходы -$$weeklyLivingCost$offerNote")
+            val seasonNote = if (offseasonTriggered) " • МЕЖСЕЗОНЬЕ: Сезон $nextSeason!" else ""
+            postBanner("${updated.formattedDate}: доход +$$weeklyIncome, расходы -$$weeklyLivingCost$seasonNote$offerNote")
         }
     }
 

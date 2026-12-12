@@ -72,9 +72,11 @@ import com.example.ui.screens.DatabaseScreen
 import com.example.ui.screens.HubScreen
 import com.example.ui.screens.LoadCareerScreen
 import com.example.ui.screens.MainMenuScreen
+import com.example.ui.screens.Match3DScreen
 import com.example.ui.screens.MediaAndSponsorsScreen
 import com.example.ui.screens.NewsAndBackupsScreen
 import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.PreMatchPrepScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TacticalMatchScreen
 import com.example.ui.screens.TeamAndTransfersScreen
@@ -122,6 +124,8 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val activeMatch by viewModel.activeMatch.collectAsStateWithLifecycle()
+    val preMatchPrepOpen by viewModel.preMatchPrepOpen.collectAsStateWithLifecycle()
+    val active3DMatch by viewModel.active3DMatch.collectAsStateWithLifecycle()
     val pendingInterview by viewModel.pendingInterview.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
@@ -140,9 +144,27 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { _ ->
         Box(modifier = Modifier.fillMaxSize()) {
-            // Full-screen CS2 Match Simulator takes priority when active
+            val current3DMatch = active3DMatch
             val currentMatch = activeMatch
-            if (currentMatch != null) {
+            val currentCareer = activeCareer
+            val currentOpponent = currentCareer?.let { c ->
+                leagueTeams.find { it.teamId == c.currentOpponentTeamId }
+                    ?: leagueTeams.firstOrNull { it.teamId != c.teamId }
+            }
+
+            if (current3DMatch != null) {
+                // Full-screen OpenGL ES 3.0 Top-Down 3D Match Viewer & Post-Match Scoreboard
+                Match3DScreen(
+                    match = current3DMatch,
+                    graphicsQuality = settings.graphicsQuality,
+                    onTogglePause = viewModel::toggle3DPause,
+                    onSetSpeed = viewModel::set3DSpeed,
+                    onSetCameraFocus = viewModel::set3DCameraFocus,
+                    onFastSim = viewModel::fastSim3DMatch,
+                    onCompleteMatch = viewModel::complete3DMatchAndSave
+                )
+            } else if (currentMatch != null) {
+                // Legacy 2D Tactical Tablet Simulator
                 TacticalMatchScreen(
                     match = currentMatch,
                     rosterDb = rosterDb,
@@ -154,6 +176,17 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
                     onBroadcastNextRound = viewModel::onBroadcastNextRound,
                     onFastSim = viewModel::onFastSimMatch,
                     onCompleteMatch = viewModel::completeMatchAndSave
+                )
+            } else if (preMatchPrepOpen && currentCareer != null && currentOpponent != null) {
+                // Pre-Match Preparation Screen before launching the 3D Arena
+                PreMatchPrepScreen(
+                    career = currentCareer,
+                    teammates = teammates,
+                    opponent = currentOpponent,
+                    rosterDb = rosterDb,
+                    graphicsQuality = settings.graphicsQuality,
+                    onBack = viewModel::closePreMatchPrep,
+                    onStart3DMatch = viewModel::launch3DMatch
                 )
             } else {
                 AnimatedContent(
@@ -174,8 +207,9 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
                         )
 
                         AppScreen.NEW_CAREER -> OnboardingScreen(
+                            rosterDb = rosterDb,
                             onBackToMenu = { viewModel.navigateTo(AppScreen.MAIN_MENU) },
-                            onCreateCareer = { nick, full, country, age, avatarIdx, role, style, startLvl, diff ->
+                            onCreateCareer = { nick, full, country, age, avatarIdx, role, style, startLvl, diff, prefPos, startPath, allocation, contract ->
                                 viewModel.createCareer(
                                     nickname = nick,
                                     fullName = full,
@@ -185,7 +219,11 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
                                     role = role,
                                     playStyle = style,
                                     startLevel = startLvl,
-                                    difficulty = diff
+                                    difficulty = diff,
+                                    preferredPosition = prefPos,
+                                    startPath = startPath,
+                                    allocation = allocation,
+                                    negotiatedContract = contract
                                 )
                             }
                         )
@@ -254,10 +292,13 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
                                         MainTab.HUB -> HubScreen(
                                             career = career,
                                             opponent = opponent,
+                                            teammates = teammates,
                                             rosterDb = rosterDb,
                                             recentNews = socialPosts,
                                             offersCount = offers.size,
-                                            onStartMatch = viewModel::startUpcomingMatch,
+                                            onOpenPreMatchPrep = viewModel::openPreMatchPrep,
+                                            onGoToTraining = { viewModel.selectTab(MainTab.TRAIN) },
+                                            onGoToTeam = { viewModel.selectTab(MainTab.TEAM) },
                                             onNextWeek = viewModel::advanceToNextWeek,
                                             onQuickBackup = { viewModel.createManualBackup("Снимок ${career.formattedDate}") }
                                         )
@@ -344,11 +385,11 @@ private fun LandscapeCareerShell(
             .background(ObsidianBg)
             .safeDrawingPadding()
     ) {
-        // COMPACT LEFT SIDEBAR NAVIGATION RAIL (Esports Manager 2026 Dark Esports Style)
+        // COMPACT LEFT SIDEBAR NAVIGATION RAIL (+12% legibility & touch target sizing)
         NavigationRail(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(82.dp),
+                .width(90.dp),
             containerColor = ObsidianSurface,
             header = {
                 IconButton(
@@ -360,7 +401,8 @@ private fun LandscapeCareerShell(
                     Icon(
                         imageVector = Icons.Filled.Home,
                         contentDescription = "Главное меню",
-                        tint = EsportsTeal
+                        tint = EsportsTeal,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -381,10 +423,10 @@ private fun LandscapeCareerShell(
                         icon = {
                             if (tab == MainTab.TEAM && offersCount > 0) {
                                 BadgedBox(badge = { Badge(containerColor = MajorGold) { Text("$offersCount", color = ObsidianBg) } }) {
-                                    Icon(icon, contentDescription = tab.title, modifier = Modifier.size(20.dp))
+                                    Icon(icon, contentDescription = tab.title, modifier = Modifier.size(22.dp))
                                 }
                             } else {
-                                Icon(icon, contentDescription = tab.title, modifier = Modifier.size(20.dp))
+                                Icon(icon, contentDescription = tab.title, modifier = Modifier.size(22.dp))
                             }
                         },
                         label = {

@@ -12,11 +12,13 @@ import com.example.data.local.TournamentMatchEntity
 import com.example.data.local.TrainingLogEntity
 import com.example.data.local.TransferOfferEntity
 import com.example.data.model.CareerDifficulty
+import com.example.data.model.CareerStartPath
 import com.example.data.model.CompetitiveTier
 import com.example.data.model.GameCatalog
 import com.example.data.model.PersonalityTrait
 import com.example.data.model.PlayStyle
 import com.example.data.model.PlayerRole
+import com.example.data.model.PreferredPosition
 import com.example.data.model.TeamStatus
 import com.example.data.roster.ProTeamRecord
 import com.example.data.roster.RosterDatabaseLoader
@@ -24,6 +26,27 @@ import com.example.data.roster.RosterDatabaseSnapshot
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import kotlin.random.Random
+
+data class StartingAttributeAllocation(
+    val aimBonus: Int = 0,
+    val reflexBonus: Int = 0,
+    val gameSenseBonus: Int = 0,
+    val clutchBonus: Int = 0,
+    val utilityBonus: Int = 0,
+    val movementBonus: Int = 0
+)
+
+data class NegotiatedContractTerms(
+    val teamId: String,
+    val weeklySalary: Int,
+    val winBonus: Int,
+    val signingBonus: Int,
+    val contractWeeks: Int,
+    val promisedRole: PlayerRole,
+    val isTrial: Boolean,
+    val targetRating: Float,
+    val expectationText: String
+)
 
 class CareerRepository(
     private val context: Context,
@@ -84,38 +107,69 @@ class CareerRepository(
         role: PlayerRole,
         playStyle: PlayStyle,
         startLevel: Int,
-        difficulty: CareerDifficulty
+        difficulty: CareerDifficulty,
+        preferredPosition: PreferredPosition = PreferredPosition.MID_ROTATOR,
+        startPath: CareerStartPath = CareerStartPath.ACADEMY_PLAYER,
+        allocation: StartingAttributeAllocation = StartingAttributeAllocation(),
+        negotiatedContract: NegotiatedContractTerms? = null
     ): Long {
         val dbSnapshot = loadRosterDatabase()
-        val starterTeam = dbSnapshot.teams.firstOrNull { it.tier == CompetitiveTier.TIER_3 }
-            ?: dbSnapshot.teams.last()
-        val firstOpponent = dbSnapshot.teams.firstOrNull {
-            it.tier == CompetitiveTier.TIER_3 && it.teamId != starterTeam.teamId
-        } ?: dbSnapshot.teams.first { it.teamId != starterTeam.teamId }
+        val chosenTeam = negotiatedContract?.let { nc ->
+            dbSnapshot.teams.find { it.teamId == nc.teamId }
+        } ?: if (startPath == CareerStartPath.FREE_AGENT && negotiatedContract == null) {
+            null
+        } else {
+            dbSnapshot.teams.firstOrNull { it.tier == CompetitiveTier.TIER_3 } ?: dbSnapshot.teams.last()
+        }
 
-        val base = (48 + startLevel * 3 + difficulty.startSkillOffset).coerceIn(40, 68)
-        fun stat(delta: Int): Int = (base + delta + Random.nextInt(-2, 3)).coerceIn(35, 76)
+        val effectiveTeamId = chosenTeam?.teamId ?: "free_agent"
+        val effectiveTier = chosenTeam?.tier ?: CompetitiveTier.TIER_3
+        val firstOpponent = dbSnapshot.teams.firstOrNull {
+            it.tier == effectiveTier && it.teamId != effectiveTeamId
+        } ?: dbSnapshot.teams.first { it.teamId != effectiveTeamId }
+
+        val base = (47 + startLevel * 3 + difficulty.startSkillOffset).coerceIn(40, 64)
+        fun stat(delta: Int): Int = (base + delta + Random.nextInt(-1, 2)).coerceIn(35, 76)
 
         val styleBoost = when (playStyle) {
-            PlayStyle.AGGRESSIVE -> listOf(7, 8, 5, 6, 6, -2, -1, 1, -2, 0, 1)
-            PlayStyle.TACTICAL -> listOf(1, 0, 5, 2, 2, 8, 7, 3, 8, 7, 4)
-            PlayStyle.CLUTCH_SPECIALIST -> listOf(4, 3, 4, 3, 2, 5, 6, 9, 2, 3, 7)
-            PlayStyle.BALANCED -> listOf(4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4)
+            PlayStyle.AGGRESSIVE -> listOf(6, 7, 5, 5, 5, -2, -1, 1, -2, 0, 1)
+            PlayStyle.TACTICAL -> listOf(1, 0, 4, 2, 2, 7, 6, 3, 7, 6, 4)
+            PlayStyle.CLUTCH_SPECIALIST -> listOf(3, 3, 4, 3, 2, 5, 5, 8, 2, 3, 6)
+            PlayStyle.BALANCED -> listOf(3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3)
         }
         val roleBoost = when (role) {
-            PlayerRole.AWPER -> listOf(4, 6, 2, -2, 0, 2, 4, 3, 0, 0, 2)
-            PlayerRole.RIFLER -> listOf(4, 2, 5, 6, 2, 2, 2, 1, 1, 1, 3)
-            PlayerRole.ENTRY -> listOf(5, 5, 3, 4, 6, 0, 0, 0, 0, 1, 0)
-            PlayerRole.SUPPORT -> listOf(0, 1, 2, 2, 2, 5, 4, 2, 7, 6, 4)
-            PlayerRole.LURKER -> listOf(2, 2, 3, 2, 3, 6, 6, 7, 2, 1, 3)
-            PlayerRole.IGL -> listOf(-1, 0, 1, 1, 1, 8, 5, 3, 5, 9, 4)
+            PlayerRole.AWPER -> listOf(4, 5, 2, -2, 0, 2, 4, 3, 0, 0, 2)
+            PlayerRole.RIFLER -> listOf(4, 2, 4, 5, 2, 2, 2, 1, 1, 1, 3)
+            PlayerRole.ENTRY -> listOf(5, 4, 3, 4, 5, 0, 0, 0, 0, 1, 0)
+            PlayerRole.SUPPORT -> listOf(0, 1, 2, 2, 2, 5, 4, 2, 6, 5, 4)
+            PlayerRole.LURKER -> listOf(2, 2, 3, 2, 3, 5, 5, 6, 2, 1, 3)
+            PlayerRole.IGL -> listOf(-1, 0, 1, 1, 1, 7, 5, 3, 5, 8, 4)
         }
 
         val mapMastery = GameCatalog.maps.joinToString(",") { map ->
-            "${map.id}:${Random.nextInt(45, 64)}"
+            "${map.id}:${Random.nextInt(46, 65)}"
         }
         val starterGear = "mouse_1,mon_1,pc_1,head_1,kb_1,life_1"
-        val tourneyName = GameCatalog.tournamentCircuitName(starterTeam.tier, 1, 0)
+        val tourneyName = GameCatalog.tournamentCircuitName(effectiveTier, 1, 0)
+
+        val isFreeAgentStart = chosenTeam == null
+        val teamStatus = when {
+            isFreeAgentStart -> TeamStatus.FREE_AGENT
+            negotiatedContract?.isTrial == true -> TeamStatus.TRIAL
+            else -> TeamStatus.STARTER
+        }
+        val startingMoney = (difficulty.startMoney + startPath.startingMoneyBonus + (negotiatedContract?.signingBonus ?: 0))
+            .coerceAtLeast(300)
+        val initialGoal = if (isFreeAgentStart) {
+            "Изучи рынок организаций в разделе «Контракт» и подпиши первый контракт"
+        } else {
+            "Познакомься с составом и тренером ${chosenTeam!!.coachName}, проведи тренировку перед матчем с ${firstOpponent.name}"
+        }
+        val expectation = negotiatedContract?.expectationText ?: if (isFreeAgentStart) {
+            "Найти организацию и дебютировать в региональном турнире"
+        } else {
+            "Закрепиться в основе ${chosenTeam!!.name} и держать Rating 1.02+"
+        }
 
         val career = CareerEntity(
             nickname = nickname.trim(),
@@ -123,31 +177,38 @@ class CareerRepository(
             country = country,
             avatarIndex = avatarIndex,
             age = age.coerceIn(16, 28),
-            region = starterTeam.region,
-            roleName = role.name,
+            region = chosenTeam?.region ?: "СНГ",
+            roleName = (negotiatedContract?.promisedRole ?: role).name,
+            preferredPositionName = preferredPosition.name,
+            startPathName = startPath.name,
             archetypeName = playStyle.name,
             difficultyName = difficulty.name,
-            potential = (84 + Random.nextInt(0, 15)).coerceIn(82, 99),
-            money = difficulty.startMoney,
-            weeklySalary = starterTeam.baseSalary,
-            winBonus = 200,
-            contractWeeksLeft = 12,
-            teamId = starterTeam.teamId,
-            teamName = starterTeam.name,
-            teamTag = starterTeam.tag,
-            teamTierLevel = starterTeam.tier.level,
-            teamStatusName = TeamStatus.STARTER.name,
-            aim = stat(styleBoost[0] + roleBoost[0]),
-            reflex = stat(styleBoost[1] + roleBoost[1]),
-            crosshairPlacement = stat(styleBoost[2] + roleBoost[2]),
-            sprayControl = stat(styleBoost[3] + roleBoost[3]),
-            movement = stat(styleBoost[4] + roleBoost[4]),
-            gameSense = stat(styleBoost[5] + roleBoost[5]),
-            positioning = stat(styleBoost[6] + roleBoost[6]),
-            clutch = stat(styleBoost[7] + roleBoost[7]),
-            utility = stat(styleBoost[8] + roleBoost[8]),
-            communication = stat(styleBoost[9] + roleBoost[9]),
-            consistency = stat(styleBoost[10] + roleBoost[10]),
+            potential = (85 + Random.nextInt(0, 14)).coerceIn(83, 99),
+            money = startingMoney,
+            weeklySalary = if (isFreeAgentStart) 0 else (negotiatedContract?.weeklySalary ?: chosenTeam!!.baseSalary),
+            winBonus = if (isFreeAgentStart) 0 else (negotiatedContract?.winBonus ?: 200),
+            contractWeeksLeft = if (isFreeAgentStart) 0 else (negotiatedContract?.contractWeeks ?: 12),
+            renewalTargetRating = negotiatedContract?.targetRating ?: 1.02f,
+            contractExpectation = expectation,
+            shortTermGoal = initialGoal,
+            teamId = effectiveTeamId,
+            teamName = chosenTeam?.name ?: "Свободный агент",
+            teamTag = chosenTeam?.tag ?: "FA",
+            teamTierLevel = effectiveTier.level,
+            teamStatusName = teamStatus.name,
+            trialMatchesLeft = if (teamStatus == TeamStatus.TRIAL) 3 else 0,
+            reputation = (20 + startPath.startingRepBonus).coerceIn(10, 60),
+            aim = stat(styleBoost[0] + roleBoost[0] + allocation.aimBonus),
+            reflex = stat(styleBoost[1] + roleBoost[1] + allocation.reflexBonus),
+            crosshairPlacement = stat(styleBoost[2] + roleBoost[2] + allocation.aimBonus / 2),
+            sprayControl = stat(styleBoost[3] + roleBoost[3] + allocation.aimBonus / 2),
+            movement = stat(styleBoost[4] + roleBoost[4] + allocation.movementBonus),
+            gameSense = stat(styleBoost[5] + roleBoost[5] + allocation.gameSenseBonus),
+            positioning = stat(styleBoost[6] + roleBoost[6] + allocation.gameSenseBonus / 2),
+            clutch = stat(styleBoost[7] + roleBoost[7] + allocation.clutchBonus),
+            utility = stat(styleBoost[8] + roleBoost[8] + allocation.utilityBonus),
+            communication = stat(styleBoost[9] + roleBoost[9] + allocation.utilityBonus / 2),
+            consistency = stat(styleBoost[10] + roleBoost[10] + allocation.clutchBonus / 2),
             mapMasteryCsv = mapMastery,
             ownedEquipmentCsv = starterGear,
             currentTournamentName = tourneyName,
@@ -157,7 +218,9 @@ class CareerRepository(
         )
 
         val careerId = dao.insertCareer(career)
-        dao.insertTeammates(buildTeammatesFromProTeam(careerId, starterTeam, role))
+        if (chosenTeam != null) {
+            dao.insertTeammates(buildTeammatesFromProTeam(careerId, chosenTeam, negotiatedContract?.promisedRole ?: role))
+        }
 
         val leagueTeams = dbSnapshot.teams.mapIndexed { idx, team ->
             val basePoints = when (team.tier) {
@@ -180,40 +243,80 @@ class CareerRepository(
         }
         dao.insertLeagueTeams(leagueTeams)
 
+        // Generate starter market offers when starting as Free Agent or Prospect
+        if (isFreeAgentStart || startPath == CareerStartPath.PROSPECT_TALENT) {
+            val offerCandidates = dbSnapshot.teams
+                .filter { it.tier.level in startPath.eligibleTierRange && it.teamId != effectiveTeamId }
+                .take(3)
+            offerCandidates.forEach { org ->
+                dao.insertOffer(
+                    TransferOfferEntity(
+                        careerId = careerId,
+                        teamId = org.teamId,
+                        teamName = org.name,
+                        teamTag = org.tag,
+                        teamTierLevel = org.tier.level,
+                        weeklySalary = org.baseSalary,
+                        signingBonus = org.baseSalary,
+                        winBonus = (org.baseSalary / 4).coerceAtLeast(150),
+                        contractWeeks = 10,
+                        promisedRoleName = role.name,
+                        isTrialOffer = org.tier.level > 1,
+                        expiresInWeeks = 4
+                    )
+                )
+            }
+        }
+
         // Generate real 8-team tournament bracket
         val bracket = generateTournamentBracket(
             careerId = careerId,
             tournamentName = tourneyName,
-            myTeamTag = starterTeam.tag,
-            myTeamName = starterTeam.name,
+            myTeamTag = chosenTeam?.tag ?: "FA",
+            myTeamName = chosenTeam?.name ?: "Свободный агент",
             firstOpponentTag = firstOpponent.tag,
             firstOpponentName = firstOpponent.name,
             allTeams = leagueTeams
         )
         dao.insertTournamentMatches(bracket)
 
-        dao.insertSocialPost(
-            SocialPostEntity(
-                careerId = careerId,
-                authorName = "HLTV.org News",
-                authorHandle = "@hltvorg",
-                badge = "ДЕБЮТ",
-                content = "${starterTeam.name} официально заявили ${nickname.trim()} (${country}, ${age} лет) на роль ${role.displayName}. Старт в ${tourneyName} уже на этой неделе!",
-                likes = Random.nextInt(150, 520),
-                weekLabel = career.formattedDate
+        if (isFreeAgentStart) {
+            dao.insertSocialPost(
+                SocialPostEntity(
+                    careerId = careerId,
+                    authorName = "CS2 Transfers",
+                    authorHandle = "@cs2_transfers",
+                    badge = "АГЕНТ",
+                    content = "${nickname.trim()} (${country}, ${age} л., ${role.displayName}) вышел на рынок свободных агентов! Три организации уже проявили интерес.",
+                    likes = Random.nextInt(140, 420),
+                    weekLabel = career.formattedDate
+                )
             )
-        )
-        dao.insertSocialPost(
-            SocialPostEntity(
-                careerId = careerId,
-                authorName = "Тренер ${starterTeam.coachName}",
-                authorHandle = "@coach_${starterTeam.tag.lowercase()}",
-                badge = "КЛУБ",
-                content = "Добро пожаловать в ${starterTeam.name}, ${nickname.trim()}! Выбери план тренировок и готовься к четвертьфиналу против ${firstOpponent.name}.",
-                likes = Random.nextInt(45, 160),
-                weekLabel = career.formattedDate
+        } else {
+            val orgTagText = if (chosenTeam!!.isFictional) "${chosenTeam.name} [Игровая]" else chosenTeam.name
+            dao.insertSocialPost(
+                SocialPostEntity(
+                    careerId = careerId,
+                    authorName = "HLTV.org News",
+                    authorHandle = "@hltvorg",
+                    badge = "ДЕБЮТ",
+                    content = "$orgTagText подписали ${nickname.trim()} (${role.displayName}) на ${career.contractWeeksLeft} нед. ($${career.weeklySalary}/нед). Ожидание клуба: ${career.contractExpectation}.",
+                    likes = Random.nextInt(180, 560),
+                    weekLabel = career.formattedDate
+                )
             )
-        )
+            dao.insertSocialPost(
+                SocialPostEntity(
+                    careerId = careerId,
+                    authorName = "Тренер ${chosenTeam.coachName}",
+                    authorHandle = "@coach_${chosenTeam.tag.lowercase()}",
+                    badge = "КЛУБ",
+                    content = "Добро пожаловать в ${chosenTeam.name}, ${nickname.trim()}! Познакомься с тиммейтами, проведи тренировку и готовься к матчу против ${firstOpponent.name}.",
+                    likes = Random.nextInt(55, 190),
+                    weekLabel = career.formattedDate
+                )
+            )
+        }
 
         // Create initial automatic backup snapshot
         createBackupSnapshot(career.copy(id = careerId), "Авто-бэкап (Старт карьеры)")
@@ -258,6 +361,10 @@ class CareerRepository(
             put("majorTrophies", career.majorTrophies)
             put("ownedEquipmentCsv", career.ownedEquipmentCsv)
             put("mapMasteryCsv", career.mapMasteryCsv)
+            put("preferredPositionName", career.preferredPositionName)
+            put("startPathName", career.startPathName)
+            put("contractExpectation", career.contractExpectation)
+            put("shortTermGoal", career.shortTermGoal)
         }.toString()
 
         val backup = CareerBackupEntity(
@@ -309,7 +416,11 @@ class CareerRepository(
                 trophiesCount = obj.optInt("trophiesCount", career.trophiesCount),
                 majorTrophies = obj.optInt("majorTrophies", career.majorTrophies),
                 ownedEquipmentCsv = obj.optString("ownedEquipmentCsv", career.ownedEquipmentCsv),
-                mapMasteryCsv = obj.optString("mapMasteryCsv", career.mapMasteryCsv)
+                mapMasteryCsv = obj.optString("mapMasteryCsv", career.mapMasteryCsv),
+                preferredPositionName = obj.optString("preferredPositionName", career.preferredPositionName),
+                startPathName = obj.optString("startPathName", career.startPathName),
+                contractExpectation = obj.optString("contractExpectation", career.contractExpectation),
+                shortTermGoal = obj.optString("shortTermGoal", career.shortTermGoal)
             )
             updateCareer(restored)
             restored

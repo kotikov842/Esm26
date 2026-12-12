@@ -1,0 +1,65 @@
+{
+  "project": "ProCircuit 26 — CS2 Pro Career Simulator",
+  "artDirection": "Premium Dark Esports Management — deep obsidian/navy surfaces, brushed graphite, turquoise (#14B8A6) & emerald (#10B981) telemetry highlights, championship gold (#F59E0B) trophies, high-contrast studio lighting.",
+  "bundledDrawables": [
+    "res/drawable/img_app_icon_fg_1797083560269.jpg (Adaptive launcher icon foreground)",
+    "res/drawable/img_menu_stage_1797098873765.jpg (Main Menu championship stage + trophy backdrop)",
+    "res/drawable/img_arena_hero_1797083562870.jpg (Hub & Tournament arena hero banner)",
+    "res/drawable/img_player_avatar_1797083563358.jpg (Pro player avatar portrait)",
+    "res/drawable/img_gear_banner_1797098871867.jpg (Pro esports desk setup banner)"
+  ],
+  "proceduralAssets": [
+    "OrgCrestBadge (Vector Canvas esports club shields in authentic org color palettes)",
+    "Arena3DRenderer (OpenGL ES 3.0 procedural 3D Bastion Arena geometry, cover crates, lighting, shadows, and articulated 3D players)"
+  ],
+  "externalGeneratorPrompts": {
+    "playerPortraits": [
+      {
+        "assetId": "portrait_pro_awper",
+        "targetPath": "res/drawable/portrait_pro_awper.webp",
+        "geminiPrompt": "Studio esports player portrait, young pro CS2 sniper wearing sleek dark navy team jersey with subtle turquoise trim and pro tournament headset around neck, dramatic rim lighting against deep obsidian graphite backdrop, hyper-sharp realistic photography, no text, no logos, 1:1"
+      },
+      {
+        "assetId": "portrait_pro_igl",
+        "targetPath": "res/drawable/portrait_pro_igl.webp",
+        "geminiPrompt": "Studio esports team captain portrait, focused 22-year-old pro CS2 IGL in matte charcoal jersey with emerald accent collar, cool studio rim light, dark esports broadcast aesthetic, photorealistic, no text, no watermark, 1:1"
+      }
+    ],
+    "tournamentBanners": [
+      {
+        "assetId": "banner_major_championship",
+        "targetPath": "res/drawable/banner_major_championship.webp",
+        "geminiPrompt": "Grand esports stadium interior for a tactical shooter Major Championship, glowing golden trophy on central glass pedestal, massive turquoise LED stage arches, dramatic volumetric spotlights, dark navy atmosphere, ultra-clean architectural render, no text, 16:9"
+      },
+      {
+        "assetId": "banner_challengers_lan",
+        "targetPath": "res/drawable/banner_challengers_lan.webp",
+        "geminiPrompt": "Intimate European LAN studio arena for competitive tactical FPS tournament, dual glowing player booths, deep graphite walls with teal LED strip lighting, crisp broadcast photography, no text, 16:9"
+      }
+    ],
+    "arenaPbrTextures": [
+      {
+        "assetId": "tex_bastion_floor_albedo",
+        "targetPath": "assets/textures/bastion_floor_albedo.png",
+        "geminiPrompt": "Seamless top-down PBR concrete floor texture for modern industrial tactical shooter arena, subtle geometric expansion joints, dark slate gray tone with worn matte finish, tileable, no text, 1:1"
+      },
+      {
+        "assetId": "tex_tactical_crate_albedo",
+        "targetPath": "assets/textures/tactical_crate_albedo.png",
+        "geminiPrompt": "Seamless PBR texture of military reinforced tactical wooden and steel supply crate, dark olive and weathered metal edge wear, clean stylized realism, tileable, no text, 1:1"
+      }
+    ],
+    "models3D": [
+      {
+        "assetId": "model_operator_ct_gltf",
+        "targetPath": "assets/models/operator_ct.glb",
+        "prompt": "Low-poly stylized-realistic tactical counter-terrorist operator character (~1800 triangles) for mobile OpenGL ES 3.0 top-down view, dark navy armor, cyan visor highlight, rigged idle/walk/shoot animations, single 512x512 PBR atlas"
+      },
+      {
+        "assetId": "model_operator_t_gltf",
+        "targetPath": "assets/models/operator_t.glb",
+        "prompt": "Low-poly stylized-realistic tactical attacker operator character (~1800 triangles) for mobile OpenGL ES 3.0 top-down view, charcoal tactical vest with crimson/amber accents, rigged idle/walk/shoot animations, single 512x512 PBR atlas"
+      }
+    ]
+  }
+}

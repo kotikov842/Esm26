@@ -38,8 +38,15 @@ data class ProTeamRecord(
     val rosterUpdatedAt: String,
     val coachName: String,
     val coachCountry: String,
-    val players: List<ProPlayerRecord>
-)
+    val players: List<ProPlayerRecord>,
+    val isFictional: Boolean = false,
+    val worldRank: Int = 16,
+    val financesLabel: String = "Стабильные",
+    val openPositions: List<PlayerRole> = listOf(PlayerRole.RIFLER, PlayerRole.SUPPORT)
+) {
+    val averageRating: Int
+        get() = if (players.isEmpty()) basePower else (players.sumOf { it.overall } / players.size)
+}
 
 data class RosterDatabaseSnapshot(
     val schemaVersion: Int,
@@ -158,14 +165,30 @@ object RosterDatabaseLoader {
                     )
                 )
             }
+            val teamId = tObj.getString("teamId")
+            val tier = CompetitiveTier.fromLevel(tObj.optInt("tierLevel", 1))
+            val isFictional = tObj.optBoolean(
+                "isFictional",
+                teamId.startsWith("t2_") || teamId.startsWith("t3_")
+            )
+            val financesLabel = tObj.optString(
+                "financesLabel",
+                when (tier) {
+                    CompetitiveTier.MAJOR -> "Элитный бюджет"
+                    CompetitiveTier.TIER_1 -> "Богатый клуб"
+                    CompetitiveTier.TIER_2 -> "Уверенные финансы"
+                    CompetitiveTier.TIER_3 -> "Скромный бюджет"
+                }
+            )
+            val lowestRoles = players.sortedBy { it.overall }.take(2).map { it.role }.distinct()
             teams.add(
                 ProTeamRecord(
-                    teamId = tObj.getString("teamId"),
+                    teamId = teamId,
                     name = tObj.getString("name"),
                     tag = tObj.getString("tag"),
                     country = tObj.optString("country", "Европа"),
                     region = tObj.optString("region", "Европа"),
-                    tier = CompetitiveTier.fromLevel(tObj.optInt("tierLevel", 1)),
+                    tier = tier,
                     basePower = tObj.optInt("basePower", 65),
                     baseSalary = tObj.optInt("baseSalary", 1000),
                     primaryColorHex = tObj.optString("primaryColorHex", "#14B8A6"),
@@ -173,7 +196,11 @@ object RosterDatabaseLoader {
                     rosterUpdatedAt = tObj.optString("rosterUpdatedAt", updatedAt),
                     coachName = tObj.optString("coachName", "Coach"),
                     coachCountry = tObj.optString("coachCountry", "Европа"),
-                    players = players
+                    players = players,
+                    isFictional = isFictional,
+                    worldRank = i + 1,
+                    financesLabel = financesLabel,
+                    openPositions = lowestRoles.ifEmpty { listOf(PlayerRole.RIFLER) }
                 )
             )
         }

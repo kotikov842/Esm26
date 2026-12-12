@@ -4,11 +4,14 @@ import com.example.data.local.CareerEntity
 import com.example.data.local.LeagueTeamEntity
 import com.example.data.local.TeammateEntity
 import com.example.data.model.PlayerRole
+import com.example.data.model.MatchFormat
+import com.example.data.model.TacticalGameplan
 import com.example.domain.BuyOption
 import com.example.domain.GearBonusCalculator
 import com.example.domain.MatchPhase
 import com.example.domain.MatchViewMode
 import com.example.domain.TacticalMatchEngine
+import com.example.engine3d.Arena3DMatchEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,5 +129,38 @@ class ExampleUnitTest {
         assertEquals(2, broadcastMatch.roundsCompleted)
         broadcastMatch = TacticalMatchEngine.fastSimulateToEnd(broadcastMatch)
         assertEquals(MatchPhase.MATCH_COMPLETE, broadcastMatch.phase)
+    }
+
+    @Test
+    fun `arena 3d match engine spawns 10 players, steps in real time, and completes MR12 with valid stats`() {
+        var match3D = Arena3DMatchEngine.createMatch(
+            career = sampleCareer(),
+            teammates = sampleTeammates(),
+            opponentTeam = sampleOpponent(),
+            opponentRecord = null,
+            myTeamRecord = null,
+            format = MatchFormat.BO1,
+            gameplan = TacticalGameplan.FAST_EXECUTE
+        )
+
+        assertEquals("3D match must spawn exactly 10 players (5v5)", 10, match3D.players.size)
+        assertEquals(5, match3D.players.count { it.isAlly })
+        assertEquals(5, match3D.players.count { !it.isAlly })
+        assertTrue("Arena must contain 3D cover & bombsite geometry", Arena3DMatchEngine.arenaBoxes.size >= 15)
+
+        val initialTimer = match3D.roundTimerSeconds
+        repeat(40) {
+            match3D = Arena3DMatchEngine.step(match3D, 0.05f)
+        }
+        assertTrue("Real-time 3D step must advance match clock", match3D.roundTimerSeconds < initialTimer || match3D.bombPlanted || match3D.roundsCompleted > 0)
+
+        val completed = Arena3DMatchEngine.fastSimulateToEnd(match3D)
+        assertTrue("Fast sim must finish the 3D match", completed.isMatchComplete)
+        assertTrue("Winner must reach at least 13 rounds", maxOf(completed.playerScore, completed.opponentScore) >= 13)
+        val user = completed.userPlayer
+        val rounds = completed.roundsCompleted.coerceAtLeast(1)
+        assertTrue("User Rating 2.1 must be in valid CS2 range", user.rating21(rounds) in 0.35f..2.35f)
+        assertTrue("User KAST% must be within 0..100", user.kastPct(rounds) in 0f..100f)
+        assertTrue("MVP player must belong to match roster", completed.mvpPlayer in completed.players)
     }
 }

@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TournamentMatchEntity::class,
         CareerBackupEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -111,6 +111,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE careers ADD COLUMN preferredPositionName TEXT NOT NULL DEFAULT 'MID_ROTATOR'")
+                db.execSQL("ALTER TABLE careers ADD COLUMN startPathName TEXT NOT NULL DEFAULT 'ACADEMY_PLAYER'")
+                db.execSQL("ALTER TABLE careers ADD COLUMN contractExpectation TEXT NOT NULL DEFAULT 'Закрепиться в основе и держать Rating 1.02+'")
+                db.execSQL("ALTER TABLE careers ADD COLUMN shortTermGoal TEXT NOT NULL DEFAULT 'Провести тренировку с составом и подготовиться к первому официальному матчу'")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -118,8 +127,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "procircuit26_career.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                 INSTANCE = instance
                 instance
