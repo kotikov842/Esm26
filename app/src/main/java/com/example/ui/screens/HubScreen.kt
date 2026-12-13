@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,15 +19,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Hotel
+import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -33,10 +42,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -44,282 +57,643 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.CareerEntity
 import com.example.data.local.LeagueTeamEntity
+import com.example.data.local.MatchHistoryEntity
 import com.example.data.local.SocialPostEntity
 import com.example.data.local.TeammateEntity
+import com.example.data.model.DailyRoutineStep
 import com.example.data.model.GameCatalog
 import com.example.data.model.PlayerRole
 import com.example.data.model.PreferredPosition
 import com.example.data.model.TeamStatus
+import com.example.data.model.TournamentEventType
 import com.example.data.roster.RosterDatabaseSnapshot
-import com.example.domain.GearBonusCalculator
-import com.example.ui.components.HudMetricTile
+import com.example.ui.components.BroadcastGoldButton
+import com.example.ui.components.FormBarsIndicator
 import com.example.ui.components.OrgCrestBadge
 import com.example.ui.components.PillTag
-import com.example.ui.components.ProAvatarBadge
 import com.example.ui.components.SectionHeader
-import com.example.ui.components.StatProgressRow
 import com.example.ui.components.TacticalCard
 import com.example.ui.components.TierBadge
-import com.example.ui.components.energyColor
-import com.example.ui.components.formatCompact
-import com.example.ui.components.tiltColor
-import com.example.ui.theme.EsportsTeal
-import com.example.ui.theme.FlowEmerald
-import com.example.ui.theme.MajorGold
+import com.example.ui.theme.BroadcastBorder
+import com.example.ui.theme.BroadcastCrimson
+import com.example.ui.theme.BroadcastCtBlue
+import com.example.ui.theme.BroadcastGold
+import com.example.ui.theme.BroadcastGreen
+import com.example.ui.theme.DisplayFontFamily
+import com.example.ui.theme.GraphiteBg
+import com.example.ui.theme.GraphiteCard
+import com.example.ui.theme.GraphiteElevated
+import com.example.ui.theme.GraphiteHigh
+import com.example.ui.theme.GraphiteSurface
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianCard
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TacticalCyan
-import com.example.ui.theme.TerrorRed
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 
+/**
+ * PROCIRCUIT 26 — PERSONAL PRO PLAYER CAREER CENTER
+ * Center: Dramatic Hero Player Portrait Showcase (Nickname, Team, Role, Broadcast Rating, Progress)
+ * Right: Next Event / Match CTA, Latest Club News, Player Condition, Active Tasks
+ * Bottom: Live Event Feed, Last 5 Match History, Interactive 7-Day Career Calendar
+ */
 @Composable
 fun HubScreen(
     career: CareerEntity,
     opponent: LeagueTeamEntity?,
     teammates: List<TeammateEntity>,
+    matchHistory: List<MatchHistoryEntity>,
     rosterDb: RosterDatabaseSnapshot,
     recentNews: List<SocialPostEntity>,
     offersCount: Int,
     onOpenPreMatchPrep: () -> Unit,
     onGoToTraining: () -> Unit,
     onGoToTeam: () -> Unit,
+    onGoToTransfers: () -> Unit,
+    onAdvanceDay: () -> Unit,
+    onQuickRest: () -> Unit,
     onNextWeek: () -> Unit,
     onQuickBackup: () -> Unit
 ) {
     val role = PlayerRole.entries.find { it.name == career.roleName } ?: PlayerRole.RIFLER
     val position = PreferredPosition.entries.find { it.name == career.preferredPositionName } ?: PreferredPosition.MID_ROTATOR
     val status = TeamStatus.entries.find { it.name == career.teamStatusName } ?: TeamStatus.STARTER
-    val nextMap = GameCatalog.mapById(career.nextMapId)
-    val mapMastery = career.mapMasteryMap()[nextMap.id] ?: 55
-    val effPower = GearBonusCalculator.effectiveCombatPower(career, nextMap.id)
-    val myTeamColors = rosterDb.teams.find { it.teamId == career.teamId }
-    val oppTeamColors = rosterDb.teams.find { it.teamId == opponent?.teamId }
-    val coach = teammates.firstOrNull { it.isCoach }
-    val squadPlayers = teammates.filter { !it.isCoach }
+    val eventType = TournamentEventType.entries.find { it.name == career.currentEventType } ?: TournamentEventType.REGIONAL
+    val activeMap = GameCatalog.mapById(career.activeMatchMapId)
+    val myTeamMeta = rosterDb.teams.find { it.teamId == career.teamId }
+    val oppTeamMeta = rosterDb.teams.find { it.teamId == opponent?.teamId }
+    val conditionLabel = when {
+        career.form >= 80 && career.energy >= 60 -> "Отличная форма"
+        career.energy < 30 -> "Высокая усталость"
+        career.tilt >= 55 -> "Психологический спад"
+        career.form >= 62 -> "Стабильный тонус"
+        else -> "Нужна тренировка"
+    }
+    val conditionBonusText = when {
+        career.form >= 80 && career.energy >= 60 -> "+12% к навыкам в матчах"
+        career.energy < 30 -> "-8% к реакции • нужен отдых"
+        career.tilt >= 55 -> "-6% к стабильности • тильт ${career.tilt}%"
+        else -> "Мотивация ${career.motivation}% • Восстановление ${career.recoveryRate}%"
+    }
+    val conditionColor = when {
+        career.form >= 80 && career.energy >= 60 -> BroadcastGreen
+        career.energy < 30 || career.tilt >= 55 -> BroadcastCrimson
+        else -> BroadcastGold
+    }
 
-    // 2-Column Premium Dark Esports Dashboard (+12% readability & spacing)
-    Row(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+            .background(GraphiteBg),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // LEFT COLUMN (45%): Player Dossier + Contract & Goals + Form/Condition + Squad & Coach
-        LazyColumn(
-            modifier = Modifier
-                .weight(0.45f)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 12.dp)
-        ) {
-            // Player Profile & Contract Card
-            item {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(
-                        1.dp,
-                        if (career.isInFlowState) FlowEmerald.copy(alpha = 0.75f) else MaterialTheme.colorScheme.outline
-                    ),
-                    color = ObsidianSurface
+        // =====================================================================
+        // TOP BROADCAST GRID: CENTER HERO PLAYER SHOWCASE (60%) + RIGHT PANEL (40%)
+        // =====================================================================
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                // CENTER HERO COLUMN (60%)
+                Column(
+                    modifier = Modifier.weight(0.60f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_arena_hero_1797083562870),
-                            contentDescription = stringResource(R.string.cd_arena_banner),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(118.dp)
-                        )
+                    // DRAMATIC HERO PLAYER BLOCK (Esports Broadcast style)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = GraphiteCard,
+                        border = BorderStroke(1.dp, BroadcastBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(118.dp)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(ObsidianBg.copy(alpha = 0.35f), ObsidianSurface)
+                                .height(254.dp)
+                        ) {
+                            // Subtle arena atmosphere background
+                            Image(
+                                painter = painterResource(id = R.drawable.img_arena_hero_1797083562870),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .alpha(0.24f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                GraphiteBg.copy(alpha = 0.82f),
+                                                GraphiteCard.copy(alpha = 0.88f),
+                                                GraphiteSurface.copy(alpha = 0.96f)
+                                            )
+                                        )
                                     )
-                                )
-                        )
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            )
+
+                            // Watermark club crest behind player
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 12.dp)
+                                    .alpha(0.16f)
                             ) {
-                                ProAvatarBadge(avatarIndex = career.avatarIndex, size = 62.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                OrgCrestBadge(
+                                    tag = career.teamTag,
+                                    primaryHex = myTeamMeta?.primaryColorHex ?: "#F5B700",
+                                    secondaryHex = myTeamMeta?.secondaryColorHex ?: "#181D27",
+                                    size = 136.dp
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Large Framed Player Portrait
+                                Box(
+                                    modifier = Modifier
+                                        .width(168.dp)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(GraphiteElevated)
+                                        .border(1.5.dp, BroadcastGold.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.img_player_avatar_1797083563358),
+                                        contentDescription = stringResource(R.string.cd_player_avatar),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .align(Alignment.BottomCenter)
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(Color.Transparent, GraphiteBg.copy(alpha = 0.92f))
+                                                )
+                                            )
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
                                     ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = career.teamTag,
+                                                fontFamily = DisplayFontFamily,
+                                                fontSize = 15.sp,
+                                                color = BroadcastGold
+                                            )
+                                            TierBadge(tierLevel = career.teamTierLevel)
+                                        }
+                                    }
+                                }
+
+                                // Hero Identity, Broadcast Rating & Career Progress
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            PillTag(
+                                                text = status.title,
+                                                color = when (status) {
+                                                    TeamStatus.STARTER -> BroadcastGreen
+                                                    TeamStatus.TRIAL -> BroadcastGold
+                                                    TeamStatus.BENCHED -> BroadcastCrimson
+                                                    TeamStatus.FREE_AGENT -> TextSecondary
+                                                }
+                                            )
+                                            PillTag(text = "УР. ${career.playerLevel}", color = BroadcastCtBlue)
+                                        }
                                         Text(
                                             text = career.nickname,
-                                            style = MaterialTheme.typography.headlineSmall,
-                                            color = MaterialTheme.colorScheme.onBackground,
+                                            fontFamily = DisplayFontFamily,
+                                            fontSize = 30.sp,
+                                            color = TextPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        PillTag(text = "УР.${career.playerLevel}", color = EsportsTeal)
+                                        Text(
+                                            text = "${career.country} • ${career.teamName}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${role.title} • ${position.title}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = BroadcastGold,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
                                     }
-                                    Text(
-                                        text = "${career.fullName.ifEmpty { career.nickname }} • ${career.country}, ${career.age} л.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(5.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        PillTag(text = role.shortTag, color = EsportsTeal)
-                                        PillTag(text = position.shortLabel, color = TacticalCyan)
-                                        PillTag(
-                                            text = status.badge,
-                                            color = when (status) {
-                                                TeamStatus.STARTER -> FlowEmerald
-                                                TeamStatus.TRIAL -> MajorGold
-                                                TeamStatus.BENCHED -> TerrorRed
-                                                TeamStatus.FREE_AGENT -> MaterialTheme.colorScheme.onSurfaceVariant
+
+                                    // Broadcast Rating Box + HLTV 2.1 + OVR
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Surface(
+                                            color = GraphiteBg.copy(alpha = 0.85f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, BroadcastGold.copy(alpha = 0.55f)),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                                Text(
+                                                    text = "РЕЙТИНГ",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextSecondary
+                                                )
+                                                Text(
+                                                    text = "%.1f".format(career.broadcastRating10),
+                                                    fontFamily = DisplayFontFamily,
+                                                    fontSize = 28.sp,
+                                                    color = BroadcastGold
+                                                )
                                             }
+                                        }
+                                        Surface(
+                                            color = GraphiteBg.copy(alpha = 0.72f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, BroadcastBorder),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                                Text("HLTV 2.1 / OVR", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                                Text(
+                                                    text = "${"%.2f".format(career.averageRating)} / ${career.overallSkill}",
+                                                    fontFamily = MonoFontFamily,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TextPrimary
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Career Progress Bar
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("Прогресс карьеры до элиты CS2", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                            Text(
+                                                "${career.careerProgressPct}%",
+                                                fontFamily = MonoFontFamily,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = BroadcastGold,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(7.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(GraphiteHigh)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(career.careerProgressPct / 100f)
+                                                    .height(7.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(BroadcastGold)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // LATEST NEWS + PLAYER CONDITION ROW (Matches Reference Image 2 directly below Hero!)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Latest Headline Card with Arena Thumbnail
+                        val headline = recentNews.firstOrNull()
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = GraphiteCard,
+                            border = BorderStroke(1.dp, BroadcastBorder),
+                            modifier = Modifier.weight(1.25f)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text("Последние новости", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.img_menu_stage_1797098873765),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .width(96.dp)
+                                            .height(62.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = headline?.content ?: "Команда ${career.teamName} начала подготовку к турниру ${career.currentTournamentName}.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextPrimary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "${headline?.authorName ?: "HLTV News"} • ${headline?.weekLabel ?: career.formattedDate}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextMuted
                                         )
                                     }
                                 }
                             }
+                        }
 
-                            Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        // Player Condition Block
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = GraphiteCard,
+                            border = BorderStroke(1.dp, conditionColor.copy(alpha = 0.45f)),
+                            modifier = Modifier.weight(0.95f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
                             ) {
-                                HudMetricTile("RATING", "%.2f".format(career.averageRating), if (career.averageRating >= 1.05f) FlowEmerald else MajorGold, Modifier.weight(1f))
-                                HudMetricTile("OVR", "${career.overallSkill}", EsportsTeal, Modifier.weight(0.85f))
-                                HudMetricTile("СИЛА", "$effPower", FlowEmerald, Modifier.weight(0.85f))
-                                HudMetricTile("БАЛАНС", "$${career.money}", MajorGold, Modifier.weight(1.25f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Состояние игрока", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                    FormBarsIndicator(formPercent = career.form, barColor = conditionColor)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(conditionColor.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Bolt,
+                                            contentDescription = null,
+                                            tint = conditionColor,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = conditionLabel,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = conditionColor,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = conditionBonusText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary,
+                                            maxLines = 2
+                                        )
+                                    }
+                                }
                             }
+                        }
+                    }
+                }
 
-                            Spacer(Modifier.height(8.dp))
+                // =============================================================
+                // RIGHT COLUMN (40%): NEXT EVENT / MATCH + DAILY ROUTINE TASKS
+                // =============================================================
+                Column(
+                    modifier = Modifier.weight(0.40f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // NEXT EVENT / MATCH BROADCAST CARD (Matches Reference Image 2 Top-Right!)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = GraphiteCard,
+                        border = BorderStroke(1.2.dp, BroadcastGold.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = if (status == TeamStatus.FREE_AGENT) {
-                                        "Свободный агент • Выбери клуб"
-                                    } else {
-                                        "${career.teamName} • ${career.contractWeeksLeft} нед. ($${career.weeklySalary}/н)"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                Text("Ближайшее событие", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                PillTag(
+                                    text = eventType.badge,
+                                    color = if (eventType.isLan) BroadcastGold else BroadcastCtBlue
                                 )
-                                TierBadge(tierLevel = career.teamTierLevel)
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = career.currentTournamentName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${career.currentTournamentStage} • ${activeMap.name} • ${career.formattedDate}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+
+                            // Club vs Club Faceoff
+                            Surface(
+                                color = GraphiteElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, BroadcastBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        OrgCrestBadge(
+                                            tag = career.teamTag,
+                                            primaryHex = myTeamMeta?.primaryColorHex ?: "#F5B700",
+                                            secondaryHex = myTeamMeta?.secondaryColorHex ?: "#181D27",
+                                            size = 46.dp
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(career.teamTag, style = MaterialTheme.typography.labelMedium, color = BroadcastGold, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        text = "VS",
+                                        fontFamily = DisplayFontFamily,
+                                        fontSize = 22.sp,
+                                        color = TextSecondary
+                                    )
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        OrgCrestBadge(
+                                            tag = opponent?.tag ?: "TBD",
+                                            primaryHex = oppTeamMeta?.primaryColorHex ?: "#EF4444",
+                                            secondaryHex = oppTeamMeta?.secondaryColorHex ?: "#181D27",
+                                            size = 46.dp
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(opponent?.tag ?: "TBD", style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+
+                            // Primary CTA: Go to Tactical Prep & Map Veto (or Free Agent CTA)
+                            if (status == TeamStatus.FREE_AGENT) {
+                                BroadcastGoldButton(
+                                    text = "Открыть офферы (${offersCount})",
+                                    onClick = onGoToTransfers,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("hub_open_offers_button")
+                                )
+                            } else if (!career.weekMatchPlayed) {
+                                BroadcastGoldButton(
+                                    text = "Перейти к матчу",
+                                    onClick = onOpenPreMatchPrep,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("hub_play_match_button")
+                                )
+                            } else {
+                                BroadcastGoldButton(
+                                    text = "Следующая неделя",
+                                    onClick = onNextWeek,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("hub_next_week_button")
+                                )
                             }
                         }
                     }
-                }
-            }
 
-            // Short-term Goals & Contract Expectation Card
-            item {
-                TacticalCard(accentColor = MajorGold, containerColor = ObsidianSurface) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    // CURRENT GOALS & DAILY DECISIONS PANEL
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = GraphiteCard,
+                        border = BorderStroke(1.dp, BroadcastBorder),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.Flag, contentDescription = "Цели", tint = MajorGold, modifier = Modifier.size(18.dp))
-                        Text("Цели и ожидания клуба", style = MaterialTheme.typography.titleSmall, color = MajorGold)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Ближайшая цель: ${career.shortTermGoal}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Ожидания по контракту: ${career.contractExpectation}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Condition & Psychology
-            item {
-                TacticalCard(containerColor = ObsidianSurface) {
-                    SectionHeader(
-                        title = "Форма и состояние",
-                        trailing = "${career.formattedDate} • AP ${career.actionPointsLeft}/3"
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        StatProgressRow("Игровая форма", career.form, barColor = if (career.form >= 75) FlowEmerald else MajorGold, suffix = "%")
-                        StatProgressRow("Энергия (Усталость ${career.fatigue}%)", career.energy, barColor = energyColor(career.energy), suffix = "%")
-                        StatProgressRow("Мораль", career.morale, barColor = EsportsTeal, suffix = "%")
-                        StatProgressRow("Тильт / Стресс", career.tilt, barColor = tiltColor(career.tilt), suffix = "%")
-                        StatProgressRow("Командная химия (Тренер ${career.coachTrust}%)", career.teamChemistry, barColor = FlowEmerald, suffix = "%")
-                    }
-                }
-            }
-
-            // Squad & Head Coach Preview (First Days in Team!)
-            item {
-                TacticalCard(containerColor = ObsidianSurface) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Filled.Groups, contentDescription = "Состав", tint = EsportsTeal, modifier = Modifier.size(18.dp))
-                            Text("Состав и главный тренер", style = MaterialTheme.typography.titleSmall, color = EsportsTeal)
-                        }
-                        OutlinedButton(
-                            onClick = onGoToTeam,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Раздевалка", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    if (status == TeamStatus.FREE_AGENT) {
-                        Text(
-                            text = "Ты пока без клуба. Открой вкладку «Контракт», чтобы рассмотреть предложения.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MajorGold
-                        )
-                    } else {
-                        coach?.let { c ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Задачи и распорядок дня", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                PillTag("${career.dayOfWeekFull} • AP ${career.actionPointsLeft}/3", BroadcastGold)
+                            }
                             Text(
-                                text = "Главный тренер: ${c.nickname} (${c.country}) • Доверие ${career.coachTrust}%",
+                                text = "Цель: ${career.shortTermGoal}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MajorGold,
-                                fontWeight = FontWeight.SemiBold
+                                color = TextSecondary,
+                                maxLines = 2
                             )
-                            Spacer(Modifier.height(6.dp))
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            squadPlayers.take(4).forEach { mate ->
-                                Surface(
-                                    color = ObsidianCard,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                QuickHubActionChip(
+                                    label = "Тренировка",
+                                    icon = Icons.Filled.FitnessCenter,
+                                    accent = BroadcastGold,
+                                    onClick = onGoToTraining,
                                     modifier = Modifier.weight(1f)
+                                )
+                                QuickHubActionChip(
+                                    label = "База",
+                                    icon = Icons.Filled.Groups,
+                                    accent = BroadcastCtBlue,
+                                    onClick = onGoToTeam,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                QuickHubActionChip(
+                                    label = "Отдых",
+                                    icon = Icons.Filled.Hotel,
+                                    accent = BroadcastGreen,
+                                    onClick = onQuickRest,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = onAdvanceDay,
+                                    border = BorderStroke(1.dp, BroadcastBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .testTag("hub_advance_day_button")
                                 ) {
-                                    Column(modifier = Modifier.padding(6.dp)) {
-                                        Text(mate.nickname, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${mate.roleName.take(4)} • ${mate.rating}", style = MaterialTheme.typography.labelSmall, color = EsportsTeal, maxLines = 1)
-                                    }
+                                    Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(16.dp), tint = BroadcastGold)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("След. день", color = TextPrimary, maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = onNextWeek,
+                                    border = BorderStroke(1.dp, BroadcastBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                ) {
+                                    Icon(Icons.Filled.FastForward, contentDescription = null, modifier = Modifier.size(16.dp), tint = BroadcastGreen)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Неделя ->", color = TextPrimary, maxLines = 1)
                                 }
                             }
                         }
@@ -328,218 +702,204 @@ fun HubScreen(
             }
         }
 
-        // RIGHT COLUMN (55%): Next Match Control Center (Opens Pre-Match Prep -> 3D Arena) + Training Schedule + Org News
-        LazyColumn(
-            modifier = Modifier
-                .weight(0.55f)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 12.dp)
-        ) {
-            // Next Match Card
-            item {
-                TacticalCard(
-                    accentColor = if (!career.weekMatchPlayed) EsportsTeal else FlowEmerald,
-                    containerColor = ObsidianSurface
+        // =====================================================================
+        // BOTTOM STRIP: 7-DAY CALENDAR + LAST MATCHES + LIVE EVENT FEED
+        // =====================================================================
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 7-Day Interactive Weekly Schedule Calendar
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = GraphiteCard,
+                    border = BorderStroke(1.dp, BroadcastBorder),
+                    modifier = Modifier.weight(1.1f)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = career.currentTournamentName.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MajorGold
-                            )
-                            Text(
-                                text = "Следующий матч • ${career.currentTournamentStage}",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (offersCount > 0) PillTag("ОФФЕРЫ: $offersCount", MajorGold)
-                            OutlinedButton(
-                                onClick = onQuickBackup,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .testTag("hub_quick_backup_button")
-                            ) {
-                                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Бэкап", style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        color = ObsidianCard,
-                        shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                OrgCrestBadge(
-                                    tag = career.teamTag,
-                                    primaryHex = myTeamColors?.primaryColorHex ?: "#14B8A6",
-                                    secondaryHex = myTeamColors?.secondaryColorHex ?: "#0F172A",
-                                    size = 44.dp
-                                )
-                                Column {
-                                    Text(career.teamName, style = MaterialTheme.typography.titleSmall)
-                                    Text("Твой клуб", style = MaterialTheme.typography.labelSmall, color = EsportsTeal)
-                                }
+                                Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = BroadcastGold, modifier = Modifier.size(18.dp))
+                                Text("Календарь недели ${career.week} (Сезон ${career.season})", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                             }
-
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("VS", fontFamily = MonoFontFamily, style = MaterialTheme.typography.titleLarge, color = MajorGold)
-                                Text("Bastion 3D • ${nextMap.name} ($mapMastery%)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(opponent?.name ?: "Соперник", style = MaterialTheme.typography.titleSmall)
-                                    Text("Сила ${opponent?.power ?: 62}", style = MaterialTheme.typography.labelSmall, color = TerrorRed)
-                                }
-                                OrgCrestBadge(
-                                    tag = opponent?.tag ?: "OPP",
-                                    primaryHex = oppTeamColors?.primaryColorHex ?: "#EF4444",
-                                    secondaryHex = oppTeamColors?.secondaryColorHex ?: "#18181B",
-                                    size = 44.dp
-                                )
-                            }
-                        }
-                    }
-
-                    if (career.demoPrepBonus > 0) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Разбор демок готов: +${career.demoPrepBonus} к контр-тактике в этом матче",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = FlowEmerald
-                        )
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    if (!career.weekMatchPlayed) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = onOpenPreMatchPrep,
-                                colors = ButtonDefaults.buttonColors(containerColor = EsportsTeal, contentColor = ObsidianBg),
-                                modifier = Modifier
-                                    .weight(1.45f)
-                                    .height(52.dp)
-                                    .testTag("start_match_button")
-                            ) {
-                                Icon(Icons.Filled.SportsEsports, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("ПОДГОТОВКА И 3D МАТЧ", fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(
-                                onClick = onGoToTraining,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(52.dp)
-                                    .testTag("hub_go_training_button")
-                            ) {
-                                Icon(Icons.Filled.FitnessCenter, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Тренировка (${career.actionPointsLeft})")
-                            }
-                        }
-                    } else {
-                        Button(
-                            onClick = onNextWeek,
-                            colors = ButtonDefaults.buttonColors(containerColor = FlowEmerald, contentColor = ObsidianBg),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("next_week_button")
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "СЛЕДУЮЩАЯ НЕДЕЛЯ (+$${career.weeklySalary} зарплата)",
-                                fontWeight = FontWeight.Bold
+                                text = "Усталость ${career.fatigue}% • Мотивация ${career.motivation}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
                             )
                         }
-                    }
-                }
-            }
-
-            // Weekly Training Schedule & Career Summary
-            item {
-                TacticalCard(containerColor = ObsidianSurface) {
-                    SectionHeader(
-                        title = "Расписание недели и статистика",
-                        trailing = "Сезон ${career.season} • Нед ${career.week}/12"
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        HudMetricTile("МАТЧИ", "${career.matchesWon}/${career.matchesPlayed}", EsportsTeal, Modifier.weight(1f))
-                        HudMetricTile("ADR / KAST", "${"%.0f".format(career.averageAdr)} / ${"%.0f".format(career.averageKast)}%", FlowEmerald, Modifier.weight(1.3f))
-                        HudMetricTile("MVP / КУБКИ", "${career.mvpCount} / ${career.trophiesCount}", MajorGold, Modifier.weight(1.1f))
-                        HudMetricTile("ФАНАТЫ", formatCompact(career.fanbase), EsportsTeal, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = when {
-                            career.matchesPlayed == 0 -> "Рекомендация тренера: проведи 1–2 тренировки и разбор демки перед первым официальным матчем."
-                            career.energy < 40 -> "Высокая усталость (${career.fatigue}%): запланируй «Восстановление и сон» перед матчем."
-                            career.tilt > 50 -> "Повышенный тильт: сходи к спортивному психологу или пообщайся с командой."
-                            else -> "Свободные слоты на неделю: ${career.actionPointsLeft}/3 — распределяй между тренировками, раздевалкой и стримами."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Organization & Scene News
-            item {
-                SectionHeader(title = "Новости организации и сцены")
-            }
-            items(recentNews.take(3), key = { it.id }) { post ->
-                TacticalCard(containerColor = ObsidianSurface) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                        val dayNames = listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС")
+                        val dayActivities = listOf("Новости", "Соло", "Прак", "Тактика", "Разбор", "МАТЧ", "Отдых")
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(post.authorName, style = MaterialTheme.typography.titleSmall)
-                            PillTag(post.badge, EsportsTeal)
+                            dayNames.forEachIndexed { idx, dName ->
+                                val dayNum = idx + 1
+                                val isToday = dayNum == career.dayOfWeek
+                                val isMatchDay = dayNum == 6
+                                Surface(
+                                    color = when {
+                                        isToday -> BroadcastGold.copy(alpha = 0.2f)
+                                        isMatchDay -> BroadcastCrimson.copy(alpha = 0.14f)
+                                        else -> GraphiteElevated
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(
+                                        width = if (isToday) 1.5.dp else 1.dp,
+                                        color = if (isToday) BroadcastGold else BroadcastBorder
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = dName,
+                                            fontFamily = MonoFontFamily,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isToday) BroadcastGold else TextSecondary
+                                        )
+                                        Text(
+                                            text = dayActivities[idx],
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isMatchDay) BroadcastGold else TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        Text(post.weekLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(post.content, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                }
+
+                // Recent Matches Strip + Event Log
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = GraphiteCard,
+                    border = BorderStroke(1.dp, BroadcastBorder),
+                    modifier = Modifier.weight(0.9f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("История последних матчей", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                            OutlinedButton(
+                                onClick = onQuickBackup,
+                                border = BorderStroke(1.dp, BroadcastBorder),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(14.dp), tint = BroadcastGold)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Бэкап", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                            }
+                        }
+                        if (matchHistory.isEmpty()) {
+                            Text(
+                                text = "Официальных матчей пока нет — открой «Перейти к матчу» для тактической подготовки и Map Veto.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        } else {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(matchHistory.take(5)) { m ->
+                                    val c = if (m.isWin) BroadcastGreen else BroadcastCrimson
+                                    Surface(
+                                        color = GraphiteElevated,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, c.copy(alpha = 0.5f))
+                                    ) {
+                                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = if (m.isWin) "W" else "L",
+                                                    fontFamily = MonoFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = c
+                                                )
+                                                Text(
+                                                    text = "vs ${m.opponentTag}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = TextPrimary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            Text(
+                                                text = "${m.playerScore}:${m.opponentScore} • ${"%.2f".format(m.rating)}",
+                                                fontFamily = MonoFontFamily,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TextSecondary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickHubActionChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        color = GraphiteElevated,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        modifier = modifier
+            .height(44.dp)
+            .minimumInteractiveComponentSize()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextPrimary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

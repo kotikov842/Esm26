@@ -309,14 +309,14 @@ class ExampleRobolectricTest {
             sqlite.close()
         }
 
-        // 2. Open Room v3 with MIGRATION_2_3 and verify the v2 save survived intact with v3 defaults
+        // 2. Open Room v4 with full migration chain (1->2->3->4) and verify legacy v2 save survived intact
         val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {
             val loaded = migratedDb.careerDao().getCareerById(7L)
-            assertNotNull("Migrated v2 career must exist in v3 database", loaded)
+            assertNotNull("Migrated v2 career must exist in v4 database", loaded)
             assertEquals("legacy_pro", loaded!!.nickname)
             assertEquals(8400, loaded.money)
             assertEquals("Team Spirit", loaded.teamName)
@@ -325,6 +325,103 @@ class ExampleRobolectricTest {
             assertEquals("ACADEMY_PLAYER", loaded.startPathName)
             assertTrue(loaded.contractExpectation.isNotBlank())
             assertTrue(loaded.shortTermGoal.isNotBlank())
+            // Verify v4 Pro Career Experience defaults were applied cleanly
+            assertEquals("Даниэль Тёрнер", loaded.agentName)
+            assertEquals(1, loaded.agentTier)
+            assertEquals(1, loaded.dayOfWeek)
+            assertEquals(78, loaded.motivation)
+            assertEquals(24, loaded.popularity)
+            assertEquals(76, loaded.recoveryRate)
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun `room migration 3 to 4 preserves v3 career progress and map veto fields`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_v3_to_v4_test.db"
+        context.deleteDatabase(dbName)
+
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+        val sqlite = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        try {
+            sqlite.version = 3
+            sqlite.execSQL(
+                """
+                CREATE TABLE careers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    nickname TEXT NOT NULL, fullName TEXT NOT NULL, country TEXT NOT NULL,
+                    avatarIndex INTEGER NOT NULL, age INTEGER NOT NULL, region TEXT NOT NULL,
+                    roleName TEXT NOT NULL, preferredPositionName TEXT NOT NULL, archetypeName TEXT NOT NULL,
+                    startPathName TEXT NOT NULL, difficultyName TEXT NOT NULL, potential INTEGER NOT NULL,
+                    season INTEGER NOT NULL, week INTEGER NOT NULL, inGameDay INTEGER NOT NULL,
+                    inGameMonth INTEGER NOT NULL, inGameYear INTEGER NOT NULL, actionPointsLeft INTEGER NOT NULL,
+                    money INTEGER NOT NULL, weeklySalary INTEGER NOT NULL, winBonus INTEGER NOT NULL,
+                    contractWeeksLeft INTEGER NOT NULL, renewalTargetRating REAL NOT NULL,
+                    contractExpectation TEXT NOT NULL, shortTermGoal TEXT NOT NULL,
+                    totalPrizeMoney INTEGER NOT NULL, totalExpenses INTEGER NOT NULL,
+                    teamId TEXT NOT NULL, teamName TEXT NOT NULL, teamTag TEXT NOT NULL,
+                    teamTierLevel INTEGER NOT NULL, teamStatusName TEXT NOT NULL, trialMatchesLeft INTEGER NOT NULL,
+                    teamChemistry INTEGER NOT NULL, coachTrust INTEGER NOT NULL, reputation INTEGER NOT NULL,
+                    fanbase INTEGER NOT NULL, aim INTEGER NOT NULL, reflex INTEGER NOT NULL,
+                    crosshairPlacement INTEGER NOT NULL, sprayControl INTEGER NOT NULL, movement INTEGER NOT NULL,
+                    gameSense INTEGER NOT NULL, positioning INTEGER NOT NULL, clutch INTEGER NOT NULL,
+                    utility INTEGER NOT NULL, communication INTEGER NOT NULL, consistency INTEGER NOT NULL,
+                    skillXpCsv TEXT NOT NULL, energy INTEGER NOT NULL, tilt INTEGER NOT NULL,
+                    morale INTEGER NOT NULL, form INTEGER NOT NULL, flowStreak INTEGER NOT NULL,
+                    demoPrepBonus INTEGER NOT NULL, mapMasteryCsv TEXT NOT NULL, ownedEquipmentCsv TEXT NOT NULL,
+                    activeSponsorId TEXT, sponsorWeeksLeft INTEGER NOT NULL, matchesPlayed INTEGER NOT NULL,
+                    matchesWon INTEGER NOT NULL, totalKills INTEGER NOT NULL, totalDeaths INTEGER NOT NULL,
+                    totalAdrSum REAL NOT NULL, totalKastSum REAL NOT NULL, totalRatingSum REAL NOT NULL,
+                    mvpCount INTEGER NOT NULL, trophiesCount INTEGER NOT NULL, majorTrophies INTEGER NOT NULL,
+                    weekMatchPlayed INTEGER NOT NULL, currentTournamentName TEXT NOT NULL,
+                    currentTournamentStage TEXT NOT NULL, tournamentWinsInRun INTEGER NOT NULL,
+                    currentOpponentTeamId TEXT NOT NULL, nextMapId TEXT NOT NULL, lastUpdatedMs INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL("CREATE TABLE teammates (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, careerId INTEGER NOT NULL, nickname TEXT NOT NULL, fullName TEXT NOT NULL, country TEXT NOT NULL, roleName TEXT NOT NULL, rating INTEGER NOT NULL, personalityName TEXT NOT NULL, trust INTEGER NOT NULL, synergy INTEGER NOT NULL, isCoach INTEGER NOT NULL, interactedThisWeek INTEGER NOT NULL)")
+            sqlite.execSQL("CREATE TABLE transfer_offers (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, careerId INTEGER NOT NULL, teamId TEXT NOT NULL, teamName TEXT NOT NULL, teamTag TEXT NOT NULL, teamTierLevel INTEGER NOT NULL, weeklySalary INTEGER NOT NULL, signingBonus INTEGER NOT NULL, winBonus INTEGER NOT NULL, contractWeeks INTEGER NOT NULL, promisedRoleName TEXT NOT NULL, isTrialOffer INTEGER NOT NULL, negotiatedOnce INTEGER NOT NULL, expiresInWeeks INTEGER NOT NULL)")
+            sqlite.execSQL("CREATE TABLE match_history (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, careerId INTEGER NOT NULL, season INTEGER NOT NULL, week INTEGER NOT NULL, tournamentName TEXT NOT NULL, opponentName TEXT NOT NULL, opponentTag TEXT NOT NULL, mapName TEXT NOT NULL, playerScore INTEGER NOT NULL, opponentScore INTEGER NOT NULL, kills INTEGER NOT NULL, deaths INTEGER NOT NULL, assists INTEGER NOT NULL, adr REAL NOT NULL, kast REAL NOT NULL, hsPercent INTEGER NOT NULL, rating REAL NOT NULL, isMvp INTEGER NOT NULL, isWin INTEGER NOT NULL, timestampMs INTEGER NOT NULL)")
+            sqlite.execSQL("CREATE TABLE social_posts (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, careerId INTEGER NOT NULL, authorName TEXT NOT NULL, authorHandle TEXT NOT NULL, badge TEXT NOT NULL, content TEXT NOT NULL, likes INTEGER NOT NULL, weekLabel TEXT NOT NULL, timestampMs INTEGER NOT NULL)")
+            sqlite.execSQL("CREATE TABLE league_teams (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, careerId INTEGER NOT NULL, teamId TEXT NOT NULL, name TEXT NOT NULL, tag TEXT NOT NULL, tierLevel INTEGER NOT NULL, power INTEGER NOT NULL, points INTEGER NOT NULL, wins INTEGER NOT NULL, losses INTEGER NOT NULL)")
+            sqlite.execSQL("CREATE TABLE training_logs (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, careerId INTEGER NOT NULL, trainingTitle TEXT NOT NULL, intensityTitle TEXT NOT NULL, dateLabel TEXT NOT NULL, summary TEXT NOT NULL, timestampMs INTEGER NOT NULL)")
+            sqlite.execSQL("CREATE TABLE tournament_brackets (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, careerId INTEGER NOT NULL, tournamentName TEXT NOT NULL, roundStage INTEGER NOT NULL, slotIndex INTEGER NOT NULL, teamATag TEXT NOT NULL, teamAName TEXT NOT NULL, teamBTag TEXT NOT NULL, teamBName TEXT NOT NULL, scoreA INTEGER, scoreB INTEGER, isPlayerMatch INTEGER NOT NULL)")
+            sqlite.execSQL("CREATE TABLE career_backups (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, careerId INTEGER NOT NULL, label TEXT NOT NULL, nickname TEXT NOT NULL, teamName TEXT NOT NULL, dateLabel TEXT NOT NULL, payloadJson TEXT NOT NULL, createdAtMs INTEGER NOT NULL)")
+
+            sqlite.execSQL(
+                """
+                INSERT INTO careers VALUES (
+                    9, 'ShadowF1re', 'Артём Волков', 'Украина', 1, 19, 'Европа', 'RIFLER',
+                    'A_ANCHOR', 'BALANCED', 'ACADEMY_PLAYER', 'PRO', 94, 1, 4, 15, 7, 2026,
+                    3, 12500, 1800, 500, 12, 1.08, 'Плей-офф турнира', 'Поднять Rating до 1.15',
+                    24000, 4100, 'navi', 'NAVI', 'NAVI', 4, 'STARTER', 0, 88, 84, 72, 12340,
+                    85, 83, 84, 80, 79, 82, 81, 79, 77, 80, 81, 'aim:60', 88, 8, 86, 84, 3, 0,
+                    'mirage:82,inferno:76', 'mouse_3,mon_3', NULL, 0, 18, 14, 380, 260, 1520.0, 1380.0,
+                    21.6, 6, 2, 1, 0, 'IEM Cologne 2026', 'Полуфинал', 1, 'g2', 'mirage', 1710000000000
+                )
+                """.trimIndent()
+            )
+        } finally {
+            sqlite.close()
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val loaded = migratedDb.careerDao().getCareerById(9L)
+            assertNotNull("v3 career must migrate to v4 without loss", loaded)
+            assertEquals("ShadowF1re", loaded!!.nickname)
+            assertEquals("NAVI", loaded.teamName)
+            assertEquals(12500, loaded.money)
+            assertEquals(12340, loaded.fanbase)
+            assertEquals("Даниэль Тёрнер", loaded.agentName)
+            assertEquals("mirage", loaded.activeMatchMapId)
         } finally {
             migratedDb.close()
             context.deleteDatabase(dbName)

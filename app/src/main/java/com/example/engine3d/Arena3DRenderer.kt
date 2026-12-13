@@ -13,9 +13,9 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 /**
- * Hardware-accelerated OpenGL ES 3.0 3D renderer for ProCircuit 26's angled top-down tactical CS2 arena.
- * Renders arena geometry, Bombsite A/B platforms, cover walls & crates, grounded shadows,
- * articulated 3D players with weapons & walking bob, bullet tracers, smoke clouds, and bomb indicator.
+ * Hardware-accelerated OpenGL ES 3.0 3D renderer for ProCircuit 26's broadcast top-down CS2 arena.
+ * Styled with warm sunlit sandstone architecture, clean tactical lane markings, contact shadows,
+ * articulated 3D operatives with distinct team colors & gold user halo, tracers, smokes, and pulsing C4.
  */
 class Arena3DRenderer(
     private val stateProvider: () -> Arena3DMatchState?,
@@ -38,10 +38,10 @@ class Arena3DRenderer(
     private val modelMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
 
-    // Smooth camera state
+    // Smooth broadcast camera state
     private var camEyeX = 0f
-    private var camEyeY = 26f
-    private var camEyeZ = 21f
+    private var camEyeY = 25.5f
+    private var camEyeZ = 21.5f
     private var camTargetX = 0f
     private var camTargetZ = 0f
 
@@ -51,7 +51,8 @@ class Arena3DRenderer(
     var panOffsetZ: Float = 0f
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES30.glClearColor(0.03f, 0.05f, 0.09f, 1.0f)
+        // Warm dusk/arena charcoal backdrop
+        GLES30.glClearColor(0.06f, 0.08f, 0.11f, 1.0f)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -88,49 +89,50 @@ class Arena3DRenderer(
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
         GLES30.glUseProgram(programId)
-        GLES30.glUniform3f(uLightDirLoc, 0.42f, 0.85f, 0.34f)
-        GLES30.glUniform1f(uAmbientLoc, if (quality == GraphicsQuality.LOW) 0.55f else 0.36f)
+        // Warm overhead sunlit broadcast directional light
+        GLES30.glUniform3f(uLightDirLoc, 0.48f, 0.88f, 0.32f)
+        GLES30.glUniform1f(uAmbientLoc, if (quality == GraphicsQuality.LOW) 0.62f else 0.48f)
 
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, cubeVertexBuffer)
         GLES30.glEnableVertexAttribArray(1)
         GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, 0, cubeNormalBuffer)
 
-        // 1. Arena Base Floor Slab
-        drawBox(0f, -0.25f, 0f, 41.4f, 0.5f, 29.4f, 0.08f, 0.11f, 0.17f, 1.0f)
+        // 1. Warm Sandstone Tactical Floor Slab
+        drawBox(0f, -0.25f, 0f, 41.4f, 0.5f, 29.4f, 0.36f, 0.32f, 0.27f, 1.0f)
 
-        // Subtle Tactical Grid Lines on Floor
+        // Subtle Paving Grid Lines on Sandstone Floor
         val lines = quality.gridLines
         for (i in -lines / 2..lines / 2) {
             val gx = i * (38f / lines)
-            drawBox(gx, 0.01f, 0f, 0.08f, 0.02f, 28f, 0.12f, 0.17f, 0.25f, 0.65f)
+            drawBox(gx, 0.01f, 0f, 0.07f, 0.02f, 28f, 0.29f, 0.26f, 0.22f, 0.55f)
         }
         for (j in -(lines / 3)..(lines / 3)) {
             val gz = j * (26f / (lines * 0.7f))
-            drawBox(0f, 0.01f, gz, 40f, 0.02f, 0.08f, 0.12f, 0.17f, 0.25f, 0.65f)
+            drawBox(0f, 0.01f, gz, 40f, 0.02f, 0.07f, 0.29f, 0.26f, 0.22f, 0.55f)
         }
 
-        // 2. Arena Walls, Elevated Sites, Bunkers & Crates + Contact Shadows
+        // 2. Arena Walls, Elevated Sites, Bunkers & Crates + Soft Contact Shadows
         for (box in Arena3DMatchEngine.arenaBoxes) {
             if (quality.shadowDetail && !box.isSiteMarker && box.sy > 0.5f) {
-                drawBox(box.cx + 0.35f, 0.02f, box.cz + 0.35f, box.sx + 0.2f, 0.02f, box.sz + 0.2f, 0.02f, 0.03f, 0.05f, 0.45f)
+                drawBox(box.cx + 0.42f, 0.02f, box.cz + 0.42f, box.sx + 0.25f, 0.02f, box.sz + 0.25f, 0.08f, 0.07f, 0.06f, 0.44f)
             }
             drawBox(box.cx, box.cy, box.cz, box.sx, box.sy, box.sz, box.r, box.g, box.b, 1.0f)
         }
 
-        // 3. Articulated 3D Players (CT = Teal/Cyan, T = Amber/Crimson, User = Bright Emerald Halo)
+        // 3. Articulated 3D Operatives (Allies = Broadcast Blue/Cyan, User = Gold Halo, Enemies = Amber/Crimson)
         for (p in state.players) {
             drawPlayer3D(p, state.isPlayerCT, quality.shadowDetail)
         }
 
-        // 4. Planted Bomb 3D Model (Pulsing Red Core)
+        // 4. Planted C4 3D Model (Pulsing Broadcast Red Core)
         if (state.bombPlanted) {
             val pulse = 0.55f + 0.45f * abs(sin(state.bombTimerSeconds * 6f))
-            drawBox(state.bombX, 0.22f, state.bombZ, 0.7f, 0.35f, 0.55f, 0.95f * pulse, 0.15f, 0.15f, 1.0f)
-            drawBox(state.bombX, 0.04f, state.bombZ, 1.8f, 0.03f, 1.8f, 0.95f, 0.2f, 0.2f, 0.32f * pulse)
+            drawBox(state.bombX, 0.24f, state.bombZ, 0.72f, 0.36f, 0.56f, 0.96f * pulse, 0.16f, 0.16f, 1.0f)
+            drawBox(state.bombX, 0.04f, state.bombZ, 2.0f, 0.03f, 2.0f, 0.96f, 0.22f, 0.18f, 0.38f * pulse)
         }
 
-        // 5. Bullet Tracers
+        // 5. High-Contrast Bullet Tracers
         for (t in state.tracers) {
             val mx = (t.x1 + t.x2) * 0.5f
             val mz = (t.z1 + t.z2) * 0.5f
@@ -138,19 +140,19 @@ class Arena3DRenderer(
             val dz = t.z2 - t.z1
             val len = kotlin.math.hypot(dx, dz).coerceAtLeast(0.2f)
             val angleDeg = Math.toDegrees(kotlin.math.atan2(dx.toDouble(), dz.toDouble())).toFloat()
-            val alpha = (t.ttl / 0.22f).coerceIn(0.2f, 1.0f)
+            val alpha = (t.ttl / 0.22f).coerceIn(0.25f, 1.0f)
             if (t.isAlly) {
-                drawRotatedBox(mx, 1.25f, mz, 0.10f, 0.08f, len, angleDeg, 0.18f, 0.96f, 0.85f, alpha)
+                drawRotatedBox(mx, 1.25f, mz, 0.11f, 0.09f, len, angleDeg, 0.96f, 0.76f, 0.12f, alpha)
             } else {
-                drawRotatedBox(mx, 1.25f, mz, 0.10f, 0.08f, len, angleDeg, 0.98f, 0.36f, 0.24f, alpha)
+                drawRotatedBox(mx, 1.25f, mz, 0.11f, 0.09f, len, angleDeg, 0.98f, 0.30f, 0.24f, alpha)
             }
         }
 
-        // 6. Volumetric-style Smoke Clouds
+        // 6. Volumetric Tactical Smoke Clouds
         for (s in state.smokes) {
-            val alpha = (s.ttl / 14f).coerceIn(0.18f, 0.52f)
+            val alpha = (s.ttl / 14f).coerceIn(0.22f, 0.56f)
             val rad = s.radius * (0.85f + 0.15f * quality.particleMultiplier)
-            drawBox(s.x, 1.15f, s.z, rad, 2.2f, rad, 0.62f, 0.70f, 0.78f, alpha)
+            drawBox(s.x, 1.15f, s.z, rad, 2.2f, rad, 0.76f, 0.79f, 0.82f, alpha)
         }
 
         GLES30.glDisableVertexAttribArray(0)
@@ -164,44 +166,48 @@ class Arena3DRenderer(
         val bodyB: Float
         when {
             p.isUser -> {
-                bodyR = 0.08f; bodyG = 0.82f; bodyB = 0.56f // Signature Pro Emerald
+                bodyR = 0.96f; bodyG = 0.72f; bodyB = 0.05f // Championship Gold Pro Player
             }
             p.isAlly -> {
-                bodyR = 0.14f; bodyG = 0.68f; bodyB = 0.86f // Ally Tactical Cyan
+                bodyR = 0.20f; bodyG = 0.68f; bodyB = 0.95f // Ally Broadcast Sky Blue
             }
             else -> {
-                bodyR = 0.92f; bodyG = 0.26f; bodyB = 0.24f // Enemy Crimson
+                bodyR = 0.92f; bodyG = 0.28f; bodyB = 0.24f // Enemy Crimson
             }
         }
 
         if (!p.isAlive) {
-            // Flat tactical eliminated marker
-            drawBox(p.x, 0.06f, p.z, 0.95f, 0.10f, 0.95f, bodyR * 0.45f, bodyG * 0.45f, bodyB * 0.45f, 0.65f)
+            drawBox(p.x, 0.06f, p.z, 0.95f, 0.10f, 0.95f, bodyR * 0.4f, bodyG * 0.4f, bodyB * 0.4f, 0.65f)
             return
         }
 
         val bob = abs(sin(p.walkPhase)) * 0.14f
         val yawDeg = Math.toDegrees(p.yawRad.toDouble()).toFloat()
 
-        // Contact shadow
         if (showShadow) {
-            drawBox(p.x + 0.15f, 0.02f, p.z + 0.15f, 1.05f, 0.02f, 1.05f, 0.01f, 0.02f, 0.04f, 0.52f)
+            drawBox(p.x + 0.18f, 0.02f, p.z + 0.18f, 1.1f, 0.02f, 1.1f, 0.05f, 0.05f, 0.05f, 0.50f)
         }
 
-        // User selection ring on ground
+        // Championship Gold beacon ring under the player
         if (p.isUser) {
-            drawBox(p.x, 0.04f, p.z, 1.85f, 0.03f, 1.85f, 0.08f, 0.92f, 0.65f, 0.48f)
+            drawBox(p.x, 0.04f, p.z, 2.0f, 0.03f, 2.0f, 0.96f, 0.72f, 0.04f, 0.62f)
         }
 
         // Legs
-        drawRotatedBox(p.x, 0.35f + bob * 0.5f, p.z, 0.58f, 0.70f, 0.42f, yawDeg, 0.14f, 0.18f, 0.24f, 1.0f)
+        drawRotatedBox(p.x, 0.35f + bob * 0.5f, p.z, 0.58f, 0.70f, 0.42f, yawDeg, 0.14f, 0.16f, 0.20f, 1.0f)
         // Armored Torso
-        drawRotatedBox(p.x, 1.05f + bob, p.z, 0.74f, 0.82f, 0.48f, yawDeg, bodyR, bodyG, bodyB, 1.0f)
-        // Head + Helmet
-        drawRotatedBox(p.x, 1.72f + bob, p.z, 0.46f, 0.46f, 0.46f, yawDeg, 0.88f, 0.80f, 0.72f, 1.0f)
-        drawRotatedBox(p.x, 1.84f + bob, p.z, 0.50f, 0.24f, 0.50f, yawDeg, if (isCT) 0.16f else 0.55f, if (isCT) 0.34f else 0.36f, if (isCT) 0.52f else 0.16f, 1.0f)
+        drawRotatedBox(p.x, 1.05f + bob, p.z, 0.76f, 0.84f, 0.48f, yawDeg, bodyR, bodyG, bodyB, 1.0f)
+        // Head + Tactical Helmet
+        drawRotatedBox(p.x, 1.72f + bob, p.z, 0.46f, 0.46f, 0.46f, yawDeg, 0.90f, 0.80f, 0.70f, 1.0f)
+        drawRotatedBox(
+            p.x, 1.84f + bob, p.z, 0.52f, 0.24f, 0.52f, yawDeg,
+            if (isCT) 0.16f else 0.60f,
+            if (isCT) 0.36f else 0.40f,
+            if (isCT) 0.56f else 0.18f,
+            1.0f
+        )
 
-        // Held Weapon (AWP has long barrel, Rifle medium, Pistol compact)
+        // Held Weapon
         val weaponLen = when (p.weapon) {
             ArenaWeaponType.AWP -> 1.55f
             ArenaWeaponType.RIFLE -> 1.15f
@@ -209,18 +215,18 @@ class Arena3DRenderer(
         }
         val fx = kotlin.math.sin(p.yawRad) * (0.48f + weaponLen * 0.35f)
         val fz = kotlin.math.cos(p.yawRad) * (0.48f + weaponLen * 0.35f)
-        drawRotatedBox(p.x + fx, 1.15f + bob, p.z + fz, 0.14f, 0.16f, weaponLen, yawDeg, 0.18f, 0.20f, 0.24f, 1.0f)
+        drawRotatedBox(p.x + fx, 1.15f + bob, p.z + fz, 0.14f, 0.16f, weaponLen, yawDeg, 0.12f, 0.14f, 0.18f, 1.0f)
     }
 
     private fun updateSmoothCamera(state: Arena3DMatchState) {
         val (targetEyeX, targetEyeY, targetEyeZ, lookX, lookZ) = when (state.cameraFocus) {
-            CameraFocusMode.OVERVIEW -> CameraPose(panOffsetX, 27.5f, 22.5f + panOffsetZ, panOffsetX, panOffsetZ)
-            CameraFocusMode.SITE_A -> CameraPose(-12.5f, 16.5f, 8.5f, -12.2f, -5.2f)
-            CameraFocusMode.SITE_B -> CameraPose(12.5f, 16.5f, 8.5f, 12.2f, -5.2f)
-            CameraFocusMode.MID -> CameraPose(0f, 17.0f, 13.5f, 0f, 0f)
+            CameraFocusMode.OVERVIEW -> CameraPose(panOffsetX, 26.5f, 22.0f + panOffsetZ, panOffsetX, panOffsetZ)
+            CameraFocusMode.SITE_A -> CameraPose(-12.5f, 16.0f, 8.5f, -12.2f, -5.2f)
+            CameraFocusMode.SITE_B -> CameraPose(12.5f, 16.0f, 8.5f, 12.2f, -5.2f)
+            CameraFocusMode.MID -> CameraPose(0f, 16.5f, 13.5f, 0f, 0f)
             CameraFocusMode.FOLLOW_PLAYER -> {
                 val u = state.userPlayer
-                CameraPose(u.x, 15.5f, u.z + 12.5f, u.x, u.z)
+                CameraPose(u.x, 15.0f, u.z + 12.5f, u.x, u.z)
             }
         }
         val lerp = 0.09f
@@ -318,29 +324,22 @@ class Arena3DRenderer(
             out vec4 fragColor;
             void main() {
                 float diff = max(dot(normalize(vNormal), normalize(uLightDir)), 0.0);
-                float light = clamp(uAmbient + diff * 0.72, 0.25, 1.15);
+                float light = clamp(uAmbient + diff * 0.68, 0.30, 1.18);
                 fragColor = vec4(uColor.rgb * light, uColor.a);
             }
         """
 
-        // Unit cube centered at origin [-0.5, 0.5]^3 (36 vertices)
         private val UNIT_CUBE_POSITIONS = floatArrayOf(
-            // Front (+Z)
             -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,  0.5f,
             -0.5f, -0.5f,  0.5f,  0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,
-            // Back (-Z)
              0.5f, -0.5f, -0.5f, -0.5f, -0.5f, -0.5f, -0.5f,  0.5f, -0.5f,
              0.5f, -0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f,
-            // Top (+Y)
             -0.5f,  0.5f,  0.5f,  0.5f,  0.5f,  0.5f,  0.5f,  0.5f, -0.5f,
             -0.5f,  0.5f,  0.5f,  0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f,
-            // Bottom (-Y)
             -0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,
             -0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f,
-            // Right (+X)
              0.5f, -0.5f,  0.5f,  0.5f, -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,
              0.5f, -0.5f,  0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,
-            // Left (-X)
             -0.5f, -0.5f, -0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,  0.5f,
             -0.5f, -0.5f, -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f
         )

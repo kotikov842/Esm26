@@ -1,64 +1,201 @@
 {
-  "project": "ProCircuit 26 — CS2 Pro Career Simulator",
-  "artDirection": "Premium Dark Esports Management — deep obsidian/navy surfaces, brushed graphite, turquoise (#14B8A6) & emerald (#10B981) telemetry highlights, championship gold (#F59E0B) trophies, high-contrast studio lighting.",
+  "project": "ProCircuit 26 — Pro Career Experience (CS2 Career Simulator)",
+  "artDirection": "Esports Broadcast x Pro Sports Manager — deep graphite charcoal surfaces (#0B0D11, #12161E, #181D27), crisp 1dp hairline borders (#2D3546), single dominant Broadcast Championship Gold accent (#F5B700) with dark ink (#0B0D11), restrained secondary status accents (Emerald #22C55E, CT Sky #38BDF8, Crimson #EF4444), sunlit sandstone 3D tactical arena.",
   "bundledDrawables": [
-    "res/drawable/img_app_icon_fg_1797083560269.jpg (Adaptive launcher icon foreground)",
-    "res/drawable/img_menu_stage_1797098873765.jpg (Main Menu championship stage + trophy backdrop)",
-    "res/drawable/img_arena_hero_1797083562870.jpg (Hub & Tournament arena hero banner)",
-    "res/drawable/img_player_avatar_1797083563358.jpg (Pro player avatar portrait)",
-    "res/drawable/img_gear_banner_1797098871867.jpg (Pro esports desk setup banner)"
+    {
+      "path": "app/src/main/res/drawable/img_app_icon_fg_1797083560269.jpg",
+      "resolution": "1024x1024",
+      "format": "JPG (Adaptive Launcher Foreground)",
+      "screens": ["Android Launcher"]
+    },
+    {
+      "path": "app/src/main/res/drawable/img_menu_stage_1797098873765.jpg",
+      "resolution": "1920x1080",
+      "format": "JPG",
+      "screens": ["MainMenuScreen"]
+    },
+    {
+      "path": "app/src/main/res/drawable/img_arena_hero_1797083562870.jpg",
+      "resolution": "1920x1080",
+      "format": "JPG",
+      "screens": ["HubScreen (Latest News Thumbnail)", "TournamentsScreen (LAN Arena Header)"]
+    },
+    {
+      "path": "app/src/main/res/drawable/img_player_avatar_1797083563358.jpg",
+      "resolution": "1024x1024",
+      "format": "JPG",
+      "screens": ["HubScreen (Hero Portrait)", "TeamClubScreen (Player Card)", "MediaAndSponsorsScreen (Brand Profile)", "TopBar Avatar"]
+    },
+    {
+      "path": "app/src/main/res/drawable/img_gear_banner_1797098871867.jpg",
+      "resolution": "1920x1080",
+      "format": "JPG",
+      "screens": ["TrainingAndGearScreen", "MediaAndSponsorsScreen (Pro Setup)"]
+    }
   ],
-  "proceduralAssets": [
-    "OrgCrestBadge (Vector Canvas esports club shields in authentic org color palettes)",
-    "Arena3DRenderer (OpenGL ES 3.0 procedural 3D Bastion Arena geometry, cover crates, lighting, shadows, and articulated 3D players)"
+  "proceduralAndVectorAssets": [
+    {
+      "component": "OrgCrestBadge",
+      "format": "Compose Vector Canvas (Dynamic SVG-grade geometry)",
+      "screens": ["HubScreen", "TeamClubScreen", "PreMatchPrepScreen", "TournamentsScreen", "TransfersAgentScreen", "Match3DScreen"],
+      "note": "Original geometric esports shields without third-party trademarks."
+    },
+    {
+      "component": "StaffPortraitAvatar",
+      "format": "Compose Vector Monogram & Studio Rim Ring",
+      "screens": ["TeamClubScreen (Coach/Analyst/Manager)", "TransfersAgentScreen (Personal Agent Daniel Turner)"]
+    },
+    {
+      "component": "ChemistryDonutGauge & FormBarsIndicator",
+      "format": "Compose Broadcast Canvas Charts",
+      "screens": ["TeamClubScreen", "PreMatchPrepScreen", "StatsAndArchiveScreen"]
+    },
+    {
+      "component": "Arena3DRenderer",
+      "format": "OpenGL ES 3.0 Procedural 3D Geometry + Custom GLSL ES 300 Shaders",
+      "screens": ["Match3DScreen"],
+      "note": "Sunlit sandstone walls, raised Bombsite A/B platforms, contact shadows, articulated 3D players with weapon silhouettes, tracers, smoke clouds, and pulsing C4."
+    }
   ],
-  "externalGeneratorPrompts": {
-    "playerPortraits": [
+  "assetGenerationPrompts": {
+    "playerAndStaffPortraits": [
       {
-        "assetId": "portrait_pro_awper",
-        "targetPath": "res/drawable/portrait_pro_awper.webp",
-        "geminiPrompt": "Studio esports player portrait, young pro CS2 sniper wearing sleek dark navy team jersey with subtle turquoise trim and pro tournament headset around neck, dramatic rim lighting against deep obsidian graphite backdrop, hyper-sharp realistic photography, no text, no logos, 1:1"
+        "assetId": "portrait_player_hero_rifler",
+        "screen": "HubScreen / TeamClubScreen",
+        "resolution": "1024x1024",
+        "format": "WEBP",
+        "prompt": "High-contrast esports broadcast studio portrait of a 20-year-old European CS2 pro player wearing a matte charcoal and gold jersey with a tournament headset resting on shoulders, confident neutral expression, dramatic warm rim light against deep graphite #0B0D11 background, photorealistic sports broadcast photography, no text, no real logos"
       },
       {
-        "assetId": "portrait_pro_igl",
-        "targetPath": "res/drawable/portrait_pro_igl.webp",
-        "geminiPrompt": "Studio esports team captain portrait, focused 22-year-old pro CS2 IGL in matte charcoal jersey with emerald accent collar, cool studio rim light, dark esports broadcast aesthetic, photorealistic, no text, no watermark, 1:1"
+        "assetId": "portrait_personal_agent_daniel",
+        "screen": "TransfersAgentScreen",
+        "resolution": "1024x1024",
+        "format": "WEBP",
+        "prompt": "Editorial studio portrait of a sharp 35-year-old esports sports agent in a tailored dark charcoal suit with subtle gold lapel pin, warm key light and cool rim light, deep dark graphite #12161E backdrop, confident professional expression, photorealistic, no text"
+      },
+      {
+        "assetId": "portrait_head_coach",
+        "screen": "TeamClubScreen (Staff Header)",
+        "resolution": "768x768",
+        "format": "WEBP",
+        "prompt": "Studio esports broadcast portrait of a 31-year-old CS2 head coach wearing a black team polo and noise-cancelling stage headset, focused tactical gaze, dark charcoal studio lighting, photorealistic, no text, no logos"
+      },
+      {
+        "assetId": "portrait_teammate_awper",
+        "screen": "TeamClubScreen (Roster Card)",
+        "resolution": "768x768",
+        "format": "WEBP",
+        "prompt": "Studio esports broadcast portrait of a 19-year-old pro CS2 AWPer in matte graphite jersey with subtle amber trim, clean broadcast headshot lighting, dark background #12161E, photorealistic, no text"
       }
     ],
-    "tournamentBanners": [
+    "screenBackgroundsAndBanners": [
       {
-        "assetId": "banner_major_championship",
-        "targetPath": "res/drawable/banner_major_championship.webp",
-        "geminiPrompt": "Grand esports stadium interior for a tactical shooter Major Championship, glowing golden trophy on central glass pedestal, massive turquoise LED stage arches, dramatic volumetric spotlights, dark navy atmosphere, ultra-clean architectural render, no text, 16:9"
+        "assetId": "bg_hub_arena_subtle",
+        "screen": "HubScreen",
+        "resolution": "1920x1080",
+        "format": "WEBP",
+        "prompt": "Minimalist dark architectural esports arena interior viewed from an elevated broadcast booth, moody deep graphite shadows, faint golden volumetric stage spotlights in the distance, ultra-clean uncluttered background suitable for HUD overlay, no text"
       },
       {
-        "assetId": "banner_challengers_lan",
-        "targetPath": "res/drawable/banner_challengers_lan.webp",
-        "geminiPrompt": "Intimate European LAN studio arena for competitive tactical FPS tournament, dual glowing player booths, deep graphite walls with teal LED strip lighting, crisp broadcast photography, no text, 16:9"
+        "assetId": "banner_lan_arena_championship",
+        "screen": "TournamentsScreen",
+        "resolution": "1920x640",
+        "format": "WEBP",
+        "prompt": "Packed championship CS2 LAN esports stadium with massive overhead broadcast screens, glowing championship silver-and-gold trophy on central pedestal, dramatic golden-amber and cool blue beams through subtle haze, photorealistic architectural render, no text"
+      },
+      {
+        "assetId": "banner_tactical_prep_operator",
+        "screen": "PreMatchPrepScreen",
+        "resolution": "1600x900",
+        "format": "WEBP",
+        "prompt": "Atmospheric esports broadcast key visual of a tactical counter-terrorist operator silhouette in smoke and warm gold backlight against deep graphite charcoal background, subtle geometric HUD light streaks, no text"
       }
     ],
-    "arenaPbrTextures": [
+    "fictionalOrgCrests": [
       {
-        "assetId": "tex_bastion_floor_albedo",
-        "targetPath": "assets/textures/bastion_floor_albedo.png",
-        "geminiPrompt": "Seamless top-down PBR concrete floor texture for modern industrial tactical shooter arena, subtle geometric expansion joints, dark slate gray tone with worn matte finish, tileable, no text, 1:1"
+        "assetId": "crest_nordic_wolves",
+        "screen": "OnboardingScreen / TeamClubScreen / TournamentsScreen",
+        "resolution": "512x512",
+        "format": "PNG (Transparent)",
+        "prompt": "Original minimalist esports team emblem of a stylized geometric wolf crest inside an angular shield, brushed gold #F5B700 and slate blue #38BDF8 on dark charcoal core, crisp flat vector esport branding, zero text, transparent background"
       },
       {
-        "assetId": "tex_tactical_crate_albedo",
-        "targetPath": "assets/textures/tactical_crate_albedo.png",
-        "geminiPrompt": "Seamless PBR texture of military reinforced tactical wooden and steel supply crate, dark olive and weathered metal edge wear, clean stylized realism, tileable, no text, 1:1"
+        "assetId": "crest_cobalt_youth",
+        "screen": "OnboardingScreen / TeamClubScreen",
+        "resolution": "512x512",
+        "format": "PNG (Transparent)",
+        "prompt": "Original minimalist esports academy shield emblem featuring a sharp hexagonal diamond bolt in cobalt blue and metallic silver with dark graphite border, clean modern esports vector logo, no text, transparent background"
       }
     ],
-    "models3D": [
+    "mapVetoPosters": [
       {
-        "assetId": "model_operator_ct_gltf",
-        "targetPath": "assets/models/operator_ct.glb",
-        "prompt": "Low-poly stylized-realistic tactical counter-terrorist operator character (~1800 triangles) for mobile OpenGL ES 3.0 top-down view, dark navy armor, cyan visor highlight, rigged idle/walk/shoot animations, single 512x512 PBR atlas"
+        "assetId": "map_card_mirage_sandstone",
+        "screen": "PreMatchPrepScreen (Map Veto)",
+        "resolution": "600x900",
+        "format": "WEBP",
+        "prompt": "Vertical esports broadcast map poster of a sunlit Mediterranean sandstone tactical courtyard with stone arches, wooden crates, and warm dramatic shadows, stylized realistic game environment art, no text, 2:3"
       },
       {
-        "assetId": "model_operator_t_gltf",
-        "targetPath": "assets/models/operator_t.glb",
-        "prompt": "Low-poly stylized-realistic tactical attacker operator character (~1800 triangles) for mobile OpenGL ES 3.0 top-down view, charcoal tactical vest with crimson/amber accents, rigged idle/walk/shoot animations, single 512x512 PBR atlas"
+        "assetId": "map_card_inferno_plaza",
+        "screen": "PreMatchPrepScreen (Map Veto)",
+        "resolution": "600x900",
+        "format": "WEBP",
+        "prompt": "Vertical esports broadcast map poster of a European cobblestone town square with terracotta roofs, stone fountain, and warm golden hour sunlight, stylized realistic tactical shooter environment, no text, 2:3"
+      },
+      {
+        "assetId": "map_card_nuke_facility",
+        "screen": "PreMatchPrepScreen (Map Veto)",
+        "resolution": "600x900",
+        "format": "WEBP",
+        "prompt": "Vertical esports broadcast map poster of a modern industrial power plant courtyard with steel catwalks, yellow safety railings, and crisp overcast lighting, tactical FPS architecture, no text, 2:3"
+      }
+    ],
+    "trainingBaseAndFacility": [
+      {
+        "assetId": "facility_bootcamp_room",
+        "screen": "TeamClubScreen (Training Base)",
+        "resolution": "1280x720",
+        "format": "WEBP",
+        "prompt": "Modern pro esports team bootcamp training room with five dual-monitor gaming stations in a sleek graphite interior, subtle warm gold accent LED strips, glass strategy board in background, clean architectural photography, no text"
+      },
+      {
+        "assetId": "facility_analyst_theater",
+        "screen": "TeamClubScreen (Training Base)",
+        "resolution": "1280x720",
+        "format": "WEBP",
+        "prompt": "High-tech esports tactical analysis theater with a large wall screen displaying abstract top-down arena radar diagrams, dark charcoal acoustic paneling, subtle amber desk lamps, photorealistic interior, no readable text"
+      }
+    ],
+    "attributeAndHudIcons": [
+      {
+        "assetId": "icon_set_broadcast_stats",
+        "screen": "StatsAndArchiveScreen / HubScreen",
+        "resolution": "256x256",
+        "format": "SVG / VectorDrawable",
+        "prompt": "Minimalist esports broadcast HUD icon set (crosshair aim, lightning reflex, brain game sense, tactical grenade utility, shield chemistry, championship trophy), 2px uniform stroke, metallic gold #F5B700 and crisp white, flat vector on transparent background"
+      }
+    ],
+    "arena3DObjectsAndModels": [
+      {
+        "assetId": "arena_sandstone_floor_pbr",
+        "screen": "Match3DScreen (OpenGL ES 3.0)",
+        "resolution": "1024x1024",
+        "format": "PNG (Albedo + Normal + Roughness)",
+        "prompt": "Seamless top-down PBR sandstone tile floor texture for a competitive CS2 tactical arena, warm beige-gray stone slabs with subtle dust and grout lines, tileable, matte finish, no text"
+      },
+      {
+        "assetId": "model_operator_ct_3d",
+        "screen": "Match3DScreen (OpenGL ES 3.0)",
+        "resolution": "1800 tris + 512x512 atlas",
+        "format": "GLB / glTF 2.0",
+        "prompt": "Low-poly stylized-realistic tactical CT operative optimized for mobile top-down 3D camera, matte navy ballistic vest, sky blue #38BDF8 shoulder patch, rifle grip rig, idle/run/aim animations"
+      },
+      {
+        "assetId": "model_operator_t_3d",
+        "screen": "Match3DScreen (OpenGL ES 3.0)",
+        "resolution": "1800 tris + 512x512 atlas",
+        "format": "GLB / glTF 2.0",
+        "prompt": "Low-poly stylized-realistic tactical attacker operative optimized for mobile top-down 3D camera, dark graphite vest with crimson #EF4444 and gold trim, AK rifle rig, idle/run/aim animations"
       }
     ]
   }

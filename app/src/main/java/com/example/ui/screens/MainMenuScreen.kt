@@ -134,8 +134,8 @@ fun MainMenuScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            PillTag(text = "CS2 PRO EDITION", color = EsportsTeal)
-                            PillTag(text = "LANDSCAPE", color = FlowEmerald)
+                            PillTag(text = "CS2 PRO CAREER", color = MajorGold)
+                            PillTag(text = "3D ENGINE • LANDSCAPE", color = FlowEmerald)
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -144,8 +144,8 @@ fun MainMenuScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Симулятор карьеры профессионального игрока CS2",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Профессиональный симулятор карьеры CS2-игрока",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -153,12 +153,12 @@ fun MainMenuScreen(
                     Spacer(Modifier.height(10.dp))
 
                     // 6 Core Main Menu Action Buttons
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         MenuActionButton(
-                            title = "CONTINUE CAREER",
+                            title = "ПРОДОЛЖИТЬ КАРЬЕРУ",
                             subtitle = latestCareer?.let { "${it.nickname} • ${it.teamName} (${it.formattedDate})" } ?: "Создать первую карьеру",
                             icon = Icons.Filled.PlayArrow,
-                            accent = EsportsTeal,
+                            accent = MajorGold,
                             highlighted = true,
                             onClick = onContinueCareer,
                             modifier = Modifier.testTag("menu_continue_career")

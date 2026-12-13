@@ -162,5 +162,31 @@ class ExampleUnitTest {
         assertTrue("User Rating 2.1 must be in valid CS2 range", user.rating21(rounds) in 0.35f..2.35f)
         assertTrue("User KAST% must be within 0..100", user.kastPct(rounds) in 0f..100f)
         assertTrue("MVP player must belong to match roster", completed.mvpPlayer in completed.players)
+        assertEquals("Round history must match total completed rounds", rounds, completed.roundHistory.size)
+    }
+
+    @Test
+    fun `3d tactical pause consumes timeout, drops tilt, switches gameplan, and records highlight`() {
+        val initial = Arena3DMatchEngine.createMatch(
+            career = sampleCareer().copy(tilt = 32, selectedMapVetoId = "inferno", vetoCompletedWeek = 1),
+            teammates = sampleTeammates(),
+            opponentTeam = sampleOpponent(),
+            opponentRecord = null,
+            myTeamRecord = null,
+            format = MatchFormat.BO3,
+            gameplan = TacticalGameplan.DEFAULT_CONTROL,
+            selectedMapId = "inferno",
+            prepMask = 15
+        )
+        assertEquals("Inferno", initial.mapName)
+        assertEquals(3, initial.timeoutsLeft)
+        assertEquals(8, initial.prepBonus)
+
+        val afterTimeout = Arena3DMatchEngine.applyTacticalTimeoutCall(initial, TacticalGameplan.LATE_TACTICAL)
+        assertEquals(2, afterTimeout.timeoutsLeft)
+        assertEquals(TacticalGameplan.LATE_TACTICAL, afterTimeout.gameplan)
+        assertEquals(22, afterTimeout.liveTilt)
+        assertEquals(3, afterTimeout.activeTimeoutBoostRounds)
+        assertTrue("Timeout must append a key highlight entry", afterTimeout.keyHighlights.isNotEmpty())
     }
 }

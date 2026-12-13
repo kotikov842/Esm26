@@ -8,7 +8,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,25 +25,26 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -53,20 +56,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.CareerEntity
+import com.example.data.model.TeamStatus
 import com.example.data.roster.RosterDatabaseSnapshot
+import com.example.ui.components.BroadcastGoldButton
 import com.example.ui.components.OrgCrestBadge
 import com.example.ui.components.PillTag
 import com.example.ui.components.PostMatchInterviewDialog
+import com.example.ui.components.TacticalCard
 import com.example.ui.components.energyColor
-import com.example.ui.components.tiltColor
 import com.example.ui.screens.CreditsScreen
 import com.example.ui.screens.DatabaseScreen
 import com.example.ui.screens.HubScreen
@@ -74,21 +83,28 @@ import com.example.ui.screens.LoadCareerScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.Match3DScreen
 import com.example.ui.screens.MediaAndSponsorsScreen
-import com.example.ui.screens.NewsAndBackupsScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PreMatchPrepScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StatsAndArchiveScreen
 import com.example.ui.screens.TacticalMatchScreen
-import com.example.ui.screens.TeamAndTransfersScreen
+import com.example.ui.screens.TeamClubScreen
 import com.example.ui.screens.TournamentsScreen
 import com.example.ui.screens.TrainingAndGearScreen
-import com.example.ui.theme.EsportsTeal
+import com.example.ui.screens.TransfersAgentScreen
+import com.example.ui.theme.BroadcastGold
+import com.example.ui.theme.BroadcastGoldDarkInk
+import com.example.ui.theme.CtBlue
 import com.example.ui.theme.FlowEmerald
-import com.example.ui.theme.MajorGold
+import com.example.ui.theme.GraphiteBg
+import com.example.ui.theme.GraphiteBorder
+import com.example.ui.theme.GraphiteCard
+import com.example.ui.theme.GraphiteSurface
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ProCircuitTheme
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.CareerViewModel
 import com.example.viewmodel.MainTab
@@ -140,7 +156,7 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = ObsidianBg,
+        containerColor = GraphiteBg,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { _ ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -153,18 +169,19 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
             }
 
             if (current3DMatch != null) {
-                // Full-screen OpenGL ES 3.0 Top-Down 3D Match Viewer & Post-Match Scoreboard
                 Match3DScreen(
                     match = current3DMatch,
                     graphicsQuality = settings.graphicsQuality,
                     onTogglePause = viewModel::toggle3DPause,
                     onSetSpeed = viewModel::set3DSpeed,
                     onSetCameraFocus = viewModel::set3DCameraFocus,
+                    onOpenTacticalTimeout = viewModel::openTacticalTimeout,
+                    onApplyTacticalTimeout = viewModel::applyTacticalTimeout,
+                    onDismissTacticalTimeout = viewModel::dismissTacticalTimeout,
                     onFastSim = viewModel::fastSim3DMatch,
                     onCompleteMatch = viewModel::complete3DMatchAndSave
                 )
             } else if (currentMatch != null) {
-                // Legacy 2D Tactical Tablet Simulator
                 TacticalMatchScreen(
                     match = currentMatch,
                     rosterDb = rosterDb,
@@ -178,7 +195,6 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
                     onCompleteMatch = viewModel::completeMatchAndSave
                 )
             } else if (preMatchPrepOpen && currentCareer != null && currentOpponent != null) {
-                // Pre-Match Preparation Screen before launching the 3D Arena
                 PreMatchPrepScreen(
                     career = currentCareer,
                     teammates = teammates,
@@ -186,6 +202,8 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
                     rosterDb = rosterDb,
                     graphicsQuality = settings.graphicsQuality,
                     onBack = viewModel::closePreMatchPrep,
+                    onCompleteMapVeto = viewModel::completeMapVeto,
+                    onCompletePrepStep = viewModel::completePrepStep,
                     onStart3DMatch = viewModel::launch3DMatch
                 )
             } else {
@@ -276,13 +294,14 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
                                     }
                                 }
 
-                                LandscapeCareerShell(
+                                BroadcastCareerShell(
                                     career = career,
                                     rosterDb = rosterDb,
                                     selectedTab = selectedTab,
                                     offersCount = offers.size,
                                     onSelectTab = viewModel::selectTab,
                                     onQuickSave = { viewModel.createManualBackup("Быстрое сохранение ${career.formattedDate}") },
+                                    onOpenSettings = { viewModel.navigateTo(AppScreen.SETTINGS) },
                                     onReturnToMenu = viewModel::returnToMainMenu
                                 ) {
                                     val opponent = leagueTeams.find { it.teamId == career.currentOpponentTeamId }
@@ -293,14 +312,26 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
                                             career = career,
                                             opponent = opponent,
                                             teammates = teammates,
+                                            matchHistory = matchHistory,
                                             rosterDb = rosterDb,
                                             recentNews = socialPosts,
                                             offersCount = offers.size,
                                             onOpenPreMatchPrep = viewModel::openPreMatchPrep,
                                             onGoToTraining = { viewModel.selectTab(MainTab.TRAIN) },
                                             onGoToTeam = { viewModel.selectTab(MainTab.TEAM) },
+                                            onGoToTransfers = { viewModel.selectTab(MainTab.TRANSFERS) },
+                                            onAdvanceDay = viewModel::advanceDay,
+                                            onQuickRest = viewModel::quickRest,
                                             onNextWeek = viewModel::advanceToNextWeek,
                                             onQuickBackup = { viewModel.createManualBackup("Снимок ${career.formattedDate}") }
+                                        )
+
+                                        MainTab.TEAM -> TeamClubScreen(
+                                            career = career,
+                                            teammates = teammates,
+                                            rosterDb = rosterDb,
+                                            onInteractTeammate = viewModel::interactWithTeammate,
+                                            onPerformFacilityActivity = viewModel::performFacilityActivity
                                         )
 
                                         MainTab.TRAIN -> TrainingAndGearScreen(
@@ -309,38 +340,67 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
                                             onPerformTraining = viewModel::performTraining
                                         )
 
-                                        MainTab.TEAM -> TeamAndTransfersScreen(
-                                            career = career,
-                                            teammates = teammates,
-                                            offers = offers,
-                                            rosterDb = rosterDb,
-                                            onInteractTeammate = viewModel::interactWithTeammate,
-                                            onRenewContract = viewModel::renewCurrentContract,
-                                            onTerminateContract = viewModel::terminateContractToFreeAgent,
-                                            onRequestScoutShowcase = viewModel::requestScoutShowcase,
-                                            onNegotiateOffer = viewModel::negotiateOffer,
-                                            onAcceptOffer = viewModel::acceptTransferOffer,
-                                            onDeclineOffer = viewModel::declineTransferOffer
-                                        )
+                                        MainTab.MATCHES -> {
+                                            if (opponent != null && !career.weekMatchPlayed &&
+                                                career.teamStatusName != TeamStatus.FREE_AGENT.name &&
+                                                career.teamStatusName != TeamStatus.BENCHED.name
+                                            ) {
+                                                PreMatchPrepScreen(
+                                                    career = career,
+                                                    teammates = teammates,
+                                                    opponent = opponent,
+                                                    rosterDb = rosterDb,
+                                                    graphicsQuality = settings.graphicsQuality,
+                                                    onBack = { viewModel.selectTab(MainTab.HUB) },
+                                                    onCompleteMapVeto = viewModel::completeMapVeto,
+                                                    onCompletePrepStep = viewModel::completePrepStep,
+                                                    onStart3DMatch = viewModel::launch3DMatch
+                                                )
+                                            } else {
+                                                MatchCenterStatusPane(
+                                                    career = career,
+                                                    onNextWeek = viewModel::advanceToNextWeek,
+                                                    onGoToTransfers = { viewModel.selectTab(MainTab.TRANSFERS) },
+                                                    onGoToTraining = { viewModel.selectTab(MainTab.TRAIN) }
+                                                )
+                                            }
+                                        }
 
                                         MainTab.TOURNEY -> TournamentsScreen(
                                             career = career,
                                             leagueTeams = leagueTeams,
                                             matchHistory = matchHistory,
                                             tournamentBracket = tournamentBracket,
+                                            socialPosts = socialPosts,
                                             rosterDb = rosterDb
                                         )
 
-                                        MainTab.ECONOMY -> MediaAndSponsorsScreen(
+                                        MainTab.TRANSFERS -> TransfersAgentScreen(
                                             career = career,
+                                            offers = offers,
+                                            rosterDb = rosterDb,
+                                            onRequestScoutShowcase = viewModel::requestScoutShowcase,
+                                            onUpgradeAgent = viewModel::upgradeAgent,
+                                            onNegotiateOffer = viewModel::negotiateOffer,
+                                            onAcceptOffer = viewModel::acceptTransferOffer,
+                                            onDeclineOffer = viewModel::declineTransferOffer,
+                                            onRenewContract = viewModel::renewCurrentContract,
+                                            onTerminateContract = viewModel::terminateContractToFreeAgent
+                                        )
+
+                                        MainTab.MEDIA -> MediaAndSponsorsScreen(
+                                            career = career,
+                                            socialPosts = socialPosts,
                                             onBuyEquipment = viewModel::buyEquipment,
                                             onRunStream = viewModel::runStream,
+                                            onRunAdCampaign = viewModel::runAdCampaign,
+                                            onGiveMediaInterview = viewModel::giveMediaInterview,
                                             onSignSponsor = viewModel::signSponsor
                                         )
 
-                                        MainTab.NEWS -> NewsAndBackupsScreen(
+                                        MainTab.STATS -> StatsAndArchiveScreen(
                                             career = career,
-                                            posts = socialPosts,
+                                            matchHistory = matchHistory,
                                             backups = careerBackups,
                                             autoSaveEnabled = settings.autoSaveEnabled,
                                             onCreateBackup = viewModel::createManualBackup,
@@ -355,7 +415,6 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
                 }
             }
 
-            // Post-Match Press Interview Dialog
             pendingInterview?.let { interview ->
                 PostMatchInterviewDialog(
                     interview = interview,
@@ -367,13 +426,53 @@ fun ProCircuitAppRoot(viewModel: CareerViewModel) {
 }
 
 @Composable
-private fun LandscapeCareerShell(
+private fun MatchCenterStatusPane(
+    career: CareerEntity,
+    onNextWeek: () -> Unit,
+    onGoToTransfers: () -> Unit,
+    onGoToTraining: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(GraphiteBg)
+            .padding(20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        TacticalCard(accentColor = BroadcastGold, containerColor = GraphiteSurface, modifier = Modifier.width(460.dp)) {
+            Text("МАТЧ-ЦЕНТР", style = MaterialTheme.typography.headlineSmall, color = BroadcastGold)
+            Spacer(Modifier.height(8.dp))
+            val msg = when {
+                career.teamStatusName == TeamStatus.FREE_AGENT.name ->
+                    "Ты сейчас свободный агент. Подпиши контракт через своего агента, чтобы выступать в официальных матчах."
+                career.teamStatusName == TeamStatus.BENCHED.name ->
+                    "Ты на скамейке запасных. Проведи тренировки, чтобы поднять доверие тренера выше 65% и вернуться в основу."
+                else ->
+                    "Официальный матч этой недели уже завершён! Отдохни, проведи тренировку или перейди к следующей игровой неделе."
+            }
+            Text(msg, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Spacer(Modifier.height(14.dp))
+            when {
+                career.teamStatusName == TeamStatus.FREE_AGENT.name ->
+                    BroadcastGoldButton("Открыть трансферы", onClick = onGoToTransfers, modifier = Modifier.fillMaxWidth())
+                career.teamStatusName == TeamStatus.BENCHED.name ->
+                    BroadcastGoldButton("Перейти к тренировкам", onClick = onGoToTraining, modifier = Modifier.fillMaxWidth())
+                else ->
+                    BroadcastGoldButton("Следующая неделя", onClick = onNextWeek, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun BroadcastCareerShell(
     career: CareerEntity,
     rosterDb: RosterDatabaseSnapshot,
     selectedTab: MainTab,
     offersCount: Int,
     onSelectTab: (MainTab) -> Unit,
     onQuickSave: () -> Unit,
+    onOpenSettings: () -> Unit,
     onReturnToMenu: () -> Unit,
     content: @Composable () -> Unit
 ) {
@@ -382,84 +481,102 @@ private fun LandscapeCareerShell(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(GraphiteBg)
             .safeDrawingPadding()
     ) {
-        // COMPACT LEFT SIDEBAR NAVIGATION RAIL (+12% legibility & touch target sizing)
-        NavigationRail(
+        // PRO BROADCAST LEFT SIDEBAR (168.dp — 8 Career Sections + Brand + Settings)
+        Surface(
+            color = GraphiteSurface,
+            border = BorderStroke(1.dp, GraphiteBorder),
             modifier = Modifier
                 .fillMaxHeight()
-                .width(90.dp),
-            containerColor = ObsidianSurface,
-            header = {
-                IconButton(
-                    onClick = onReturnToMenu,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .testTag("nav_main_menu_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Home,
-                        contentDescription = "Главное меню",
-                        tint = EsportsTeal,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
+                .width(168.dp)
         ) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                MainTab.entries.forEach { tab ->
-                    val icon = tabIcon(tab)
-                    val selected = selectedTab == tab
-                    NavigationRailItem(
-                        selected = selected,
-                        onClick = { onSelectTab(tab) },
-                        icon = {
-                            if (tab == MainTab.TEAM && offersCount > 0) {
-                                BadgedBox(badge = { Badge(containerColor = MajorGold) { Text("$offersCount", color = ObsidianBg) } }) {
-                                    Icon(icon, contentDescription = tab.title, modifier = Modifier.size(22.dp))
-                                }
-                            } else {
-                                Icon(icon, contentDescription = tab.title, modifier = Modifier.size(22.dp))
-                            }
-                        },
-                        label = {
-                            Text(
-                                text = tab.title,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = EsportsTeal,
-                            selectedTextColor = EsportsTeal,
-                            indicatorColor = EsportsTeal.copy(alpha = 0.16f),
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                // Brand Header
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Surface(
+                        color = BroadcastGold.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(7.dp),
+                        border = BorderStroke(1.dp, BroadcastGold),
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("PC", fontFamily = MonoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BroadcastGold)
+                        }
+                    }
+                    Column {
+                        Text("ProCircuit 26", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Text("CS2 PRO CAREER", fontSize = 9.sp, letterSpacing = 0.8.sp, color = TextMuted)
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // 8 Main Career Sections
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    MainTab.entries.forEach { tab ->
+                        val selected = selectedTab == tab
+                        SidebarNavItem(
+                            icon = tabIcon(tab),
+                            label = tab.title,
+                            selected = selected,
+                            badgeCount = if (tab == MainTab.TRANSFERS) offersCount else 0,
+                            onClick = { onSelectTab(tab) },
+                            modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = GraphiteBorder, modifier = Modifier.padding(vertical = 6.dp))
+
+                // Bottom Utility Links (Settings & Main Menu)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SidebarNavItem(
+                        icon = Icons.Filled.Settings,
+                        label = "Настройки",
+                        selected = false,
+                        badgeCount = 0,
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("nav_settings_button")
+                    )
+                    SidebarNavItem(
+                        icon = Icons.Filled.Home,
+                        label = "Главное меню",
+                        selected = false,
+                        badgeCount = 0,
+                        onClick = onReturnToMenu,
+                        modifier = Modifier.testTag("nav_main_menu_button")
                     )
                 }
             }
         }
 
-        // MAIN CONTENT COLUMN (Compact Top Status Strip + Active Landscape Tab Screen)
+        // MAIN CONTENT COLUMN (Broadcast Top Telemetry Bar + Active Section)
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
         ) {
-            // Compact Top Telemetry Bar
             Surface(
-                color = ObsidianSurface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                color = GraphiteSurface,
+                border = BorderStroke(1.dp, GraphiteBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -476,19 +593,19 @@ private fun LandscapeCareerShell(
                     ) {
                         OrgCrestBadge(
                             tag = career.teamTag,
-                            primaryHex = myTeamMeta?.primaryColorHex ?: "#14B8A6",
-                            secondaryHex = myTeamMeta?.secondaryColorHex ?: "#0F172A",
-                            size = 30.dp
+                            primaryHex = myTeamMeta?.primaryColorHex ?: "#F5B700",
+                            secondaryHex = myTeamMeta?.secondaryColorHex ?: "#12161E",
+                            size = 28.dp
                         )
                         Text(
                             text = "${career.nickname} • ${career.teamName}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        PillTag(career.formattedDate, EsportsTeal)
+                        PillTag("${career.dayOfWeekShort} • ${career.formattedDate}", BroadcastGold)
                         PillTag("AP ${career.actionPointsLeft}/3", FlowEmerald)
                     }
 
@@ -496,27 +613,35 @@ private fun LandscapeCareerShell(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        StatusMiniChip("БАЛАНС", "$${career.money}", MajorGold)
-                        StatusMiniChip("ЭНЕРГИЯ", "${career.energy}%", energyColor(career.energy))
-                        StatusMiniChip("ТИЛЬТ", "${career.tilt}%", tiltColor(career.tilt))
+                        TopMetricChip("$", "${career.money}", BroadcastGold)
+                        TopMetricChip("★", "${career.fanbase}", CtBlue)
+                        TopMetricChip("ЭН", "${career.energy}%", energyColor(career.energy))
                         IconButton(
                             onClick = onQuickSave,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .testTag("topbar_quick_save_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Save,
                                 contentDescription = "Быстрое сохранение",
-                                tint = EsportsTeal,
-                                modifier = Modifier.size(20.dp)
+                                tint = BroadcastGold,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
+                        Image(
+                            painter = painterResource(id = R.drawable.img_player_avatar_1797083563358),
+                            contentDescription = "Аватар игрока",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable { onSelectTab(MainTab.STATS) }
+                        )
                     }
                 }
             }
 
-            // Active Tab Content
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -529,38 +654,92 @@ private fun LandscapeCareerShell(
 }
 
 @Composable
-private fun StatusMiniChip(label: String, value: String, color: Color) {
+private fun SidebarNavItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    badgeCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Surface(
-        color = ObsidianBg,
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.4f))
+        color = if (selected) BroadcastGold else Color.Transparent,
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (selected) BroadcastGoldDarkInk else TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) BroadcastGoldDarkInk else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (badgeCount > 0) {
+                Surface(
+                    color = if (selected) BroadcastGoldDarkInk else BroadcastGold,
+                    shape = CircleShape
+                ) {
+                    Text(
+                        text = "$badgeCount",
+                        fontFamily = MonoFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) BroadcastGold else BroadcastGoldDarkInk,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopMetricChip(symbol: String, value: String, color: Color) {
+    Surface(
+        color = GraphiteCard,
+        shape = RoundedCornerShape(7.dp),
+        border = BorderStroke(1.dp, GraphiteBorder)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = value,
-                fontFamily = MonoFontFamily,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = color
-            )
+            Text(symbol, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = color)
+            Text(value, fontFamily = MonoFontFamily, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = TextPrimary)
         }
     }
 }
 
 private fun tabIcon(tab: MainTab): ImageVector = when (tab) {
-    MainTab.HUB -> Icons.Filled.Dashboard
-    MainTab.TRAIN -> Icons.Filled.FitnessCenter
+    MainTab.HUB -> Icons.Filled.Person
     MainTab.TEAM -> Icons.Filled.Groups
+    MainTab.TRAIN -> Icons.Filled.FitnessCenter
+    MainTab.MATCHES -> Icons.Filled.SportsEsports
     MainTab.TOURNEY -> Icons.Filled.EmojiEvents
-    MainTab.ECONOMY -> Icons.Filled.AccountBalanceWallet
-    MainTab.NEWS -> Icons.Filled.Newspaper
+    MainTab.TRANSFERS -> Icons.Filled.SwapHoriz
+    MainTab.MEDIA -> Icons.Filled.Campaign
+    MainTab.STATS -> Icons.Filled.BarChart
 }

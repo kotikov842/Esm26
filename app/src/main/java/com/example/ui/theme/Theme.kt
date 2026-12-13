@@ -9,42 +9,42 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val ProCircuitColorScheme = darkColorScheme(
-    primary = EsportsTeal,
-    onPrimary = ObsidianBg,
-    primaryContainer = EsportsTealSoft,
-    onPrimaryContainer = EsportsTealBright,
-    secondary = FlowEmerald,
-    onSecondary = ObsidianBg,
-    secondaryContainer = FlowEmeraldSoft,
-    onSecondaryContainer = FlowEmerald,
-    tertiary = MajorGold,
-    onTertiary = ObsidianBg,
-    tertiaryContainer = MajorGoldSoft,
-    onTertiaryContainer = MajorGoldBright,
-    error = TerrorRed,
+    primary = BroadcastGold,
+    onPrimary = GraphiteBg,
+    primaryContainer = BroadcastGoldSoft,
+    onPrimaryContainer = BroadcastGoldBright,
+    secondary = BroadcastGreen,
+    onSecondary = GraphiteBg,
+    secondaryContainer = BroadcastGreenSoft,
+    onSecondaryContainer = BroadcastGreen,
+    tertiary = BroadcastCtBlue,
+    onTertiary = GraphiteBg,
+    tertiaryContainer = BroadcastCtSoft,
+    onTertiaryContainer = BroadcastCtBlue,
+    error = BroadcastCrimson,
     onError = Color.White,
-    errorContainer = TerrorRedSoft,
-    onErrorContainer = TerrorRed,
-    background = ObsidianBg,
+    errorContainer = BroadcastCrimsonSoft,
+    onErrorContainer = BroadcastCrimson,
+    background = GraphiteBg,
     onBackground = TextPrimary,
-    surface = NavySurface,
+    surface = GraphiteSurface,
     onSurface = TextPrimary,
-    surfaceVariant = SlateSurface,
+    surfaceVariant = GraphiteCard,
     onSurfaceVariant = TextSecondary,
-    surfaceContainerLowest = ObsidianBg,
-    surfaceContainerLow = NavySurface,
-    surfaceContainer = SlateSurfaceElevated,
-    surfaceContainerHigh = SlateSurfaceHigh,
-    outline = BorderSubtle,
-    outlineVariant = Color(0xFF1B2740)
+    surfaceContainerLowest = GraphiteBg,
+    surfaceContainerLow = GraphiteSurface,
+    surfaceContainer = GraphiteElevated,
+    surfaceContainerHigh = GraphiteHigh,
+    outline = BroadcastBorder,
+    outlineVariant = BroadcastHairline
 )
 
 val ProCircuitShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(22.dp)
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(20.dp)
 )
 
 @Composable

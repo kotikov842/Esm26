@@ -365,6 +365,19 @@ class CareerRepository(
             put("startPathName", career.startPathName)
             put("contractExpectation", career.contractExpectation)
             put("shortTermGoal", career.shortTermGoal)
+            put("dayOfWeek", career.dayOfWeek)
+            put("motivation", career.motivation)
+            put("recoveryRate", career.recoveryRate)
+            put("popularity", career.popularity)
+            put("agentName", career.agentName)
+            put("agentTier", career.agentTier)
+            put("contractBuyoutClause", career.contractBuyoutClause)
+            put("contractObligation", career.contractObligation)
+            put("selectedMapVetoId", career.selectedMapVetoId)
+            put("vetoCompletedWeek", career.vetoCompletedWeek)
+            put("prepCompletedMask", career.prepCompletedMask)
+            put("currentEventType", career.currentEventType)
+            put("dailyLogCsv", career.dailyLogCsv)
         }.toString()
 
         val backup = CareerBackupEntity(
@@ -420,7 +433,20 @@ class CareerRepository(
                 preferredPositionName = obj.optString("preferredPositionName", career.preferredPositionName),
                 startPathName = obj.optString("startPathName", career.startPathName),
                 contractExpectation = obj.optString("contractExpectation", career.contractExpectation),
-                shortTermGoal = obj.optString("shortTermGoal", career.shortTermGoal)
+                shortTermGoal = obj.optString("shortTermGoal", career.shortTermGoal),
+                dayOfWeek = obj.optInt("dayOfWeek", career.dayOfWeek),
+                motivation = obj.optInt("motivation", career.motivation),
+                recoveryRate = obj.optInt("recoveryRate", career.recoveryRate),
+                popularity = obj.optInt("popularity", career.popularity),
+                agentName = obj.optString("agentName", career.agentName),
+                agentTier = obj.optInt("agentTier", career.agentTier),
+                contractBuyoutClause = obj.optInt("contractBuyoutClause", career.contractBuyoutClause),
+                contractObligation = obj.optString("contractObligation", career.contractObligation),
+                selectedMapVetoId = obj.optString("selectedMapVetoId", career.selectedMapVetoId),
+                vetoCompletedWeek = obj.optInt("vetoCompletedWeek", career.vetoCompletedWeek),
+                prepCompletedMask = obj.optInt("prepCompletedMask", career.prepCompletedMask),
+                currentEventType = obj.optString("currentEventType", career.currentEventType),
+                dailyLogCsv = obj.optString("dailyLogCsv", career.dailyLogCsv)
             )
             updateCareer(restored)
             restored

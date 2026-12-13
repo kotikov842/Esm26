@@ -13,10 +13,13 @@ import com.example.data.local.TeammateEntity
 import com.example.data.local.TournamentMatchEntity
 import com.example.data.local.TrainingLogEntity
 import com.example.data.local.TransferOfferEntity
+import com.example.data.model.AdCampaignBlueprint
+import com.example.data.model.AgentBlueprint
 import com.example.data.model.CareerDifficulty
 import com.example.data.model.CareerStartPath
 import com.example.data.model.CompetitiveTier
 import com.example.data.model.EquipmentItem
+import com.example.data.model.FacilityActivity
 import com.example.data.model.GameCatalog
 import com.example.data.model.GraphicsQuality
 import com.example.data.model.MatchFormat
@@ -69,12 +72,14 @@ enum class AppScreen {
 }
 
 enum class MainTab(val title: String) {
-    HUB("Хаб"),
+    HUB("Карьера"),
+    TEAM("Команда"),
     TRAIN("Тренировки"),
-    TEAM("Контракт"),
+    MATCHES("Матчи"),
     TOURNEY("Турниры"),
-    ECONOMY("Экономика"),
-    NEWS("Новости")
+    TRANSFERS("Трансферы"),
+    MEDIA("Медиа"),
+    STATS("Статистика")
 }
 
 enum class StreamOption(
@@ -595,6 +600,207 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun runAdCampaign(ad: AdCampaignBlueprint) {
+        val career = activeCareer.value ?: return
+        if (career.actionPointsLeft <= 0) {
+            postBanner("Слоты действий на неделю исчерпаны.")
+            return
+        }
+        if (career.fanbase < ad.minFans) {
+            postBanner("Нужно минимум ${ad.minFans} подписчиков для кампании «${ad.title}».")
+            return
+        }
+        if (career.energy < ad.energyCost) {
+            postBanner("Недостаточно энергии (${career.energy}%) для съёмки кампании.")
+            return
+        }
+        viewModelScope.launch {
+            val updated = career.copy(
+                actionPointsLeft = career.actionPointsLeft - 1,
+                money = career.money + ad.payout,
+                energy = (career.energy - ad.energyCost).coerceAtLeast(5),
+                fanbase = career.fanbase + ad.fanGain,
+                popularity = (career.popularity + ad.popularityGain).coerceAtMost(100),
+                reputation = (career.reputation + 2).coerceAtMost(100),
+                dailyLogCsv = appendDailyLog(career.dailyLogCsv, "${career.dayOfWeekShort}: Кампания ${ad.title}")
+            )
+            repository.updateCareer(updated)
+            repository.insertSocialPost(
+                SocialPostEntity(
+                    careerId = career.id,
+                    authorName = "${career.nickname} PR",
+                    authorHandle = "@${career.nickname.lowercase()}_official",
+                    badge = "МЕДИА",
+                    content = "Вышла рекламная кампания «${ad.title}»! Гонорар +$${ad.payout}, +${ad.fanGain} подписчиков и рост популярности (+${ad.popularityGain}).",
+                    likes = ad.fanGain + Random.nextInt(120, 460),
+                    weekLabel = career.formattedDate
+                )
+            )
+            postBanner("Кампания «${ad.title}»: +$${ad.payout}, +${ad.fanGain} подписчиков!")
+        }
+    }
+
+    fun giveMediaInterview() {
+        val career = activeCareer.value ?: return
+        if (career.actionPointsLeft <= 0) {
+            postBanner("Слоты действий на неделю исчерпаны.")
+            return
+        }
+        viewModelScope.launch {
+            val fanGain = (180 + career.popularity * 8 + Random.nextInt(40, 140))
+            val updated = career.copy(
+                actionPointsLeft = career.actionPointsLeft - 1,
+                energy = (career.energy - 8).coerceAtLeast(5),
+                popularity = (career.popularity + 5).coerceAtMost(100),
+                reputation = (career.reputation + 3).coerceAtMost(100),
+                fanbase = career.fanbase + fanGain,
+                motivation = (career.motivation + 4).coerceAtMost(100),
+                dailyLogCsv = appendDailyLog(career.dailyLogCsv, "${career.dayOfWeekShort}: Интервью прессе")
+            )
+            repository.updateCareer(updated)
+            repository.insertSocialPost(
+                SocialPostEntity(
+                    careerId = career.id,
+                    authorName = "HLTV / Esports Press",
+                    authorHandle = "@esports_press",
+                    badge = "ИНТЕРВЬЮ",
+                    content = "Большое интервью с ${career.nickname} (${career.teamTag}): о подготовке к ${career.currentTournamentName}, целях на сезон и жизни на буткемпе.",
+                    likes = fanGain * 2 + Random.nextInt(150, 620),
+                    weekLabel = career.formattedDate
+                )
+            )
+            postBanner("Интервью прессе опубликовано: +$fanGain подписчиков, +5 популярности!")
+        }
+    }
+
+    // =========================================================================
+    // TRAINING BASE FACILITY, PERSONAL AGENT & DAILY SCHEDULE
+    // =========================================================================
+
+    fun performFacilityActivity(activity: FacilityActivity) {
+        val career = activeCareer.value ?: return
+        if (career.actionPointsLeft <= 0) {
+            postBanner("Слоты действий на неделю исчерпаны — перейди к следующему дню или неделе.")
+            return
+        }
+        if (activity.energyCost > 0 && career.energy < activity.energyCost) {
+            postBanner("Недостаточно энергии (${career.energy}%). Зайди в «Зону восстановления» на базе команды.")
+            return
+        }
+        viewModelScope.launch {
+            val isRecovery = activity == FacilityActivity.RECOVERY_ZONE
+            val energyAfter = if (isRecovery) {
+                (career.energy + 26).coerceAtMost(100)
+            } else {
+                (career.energy - activity.energyCost).coerceAtLeast(5)
+            }
+            val tiltAfter = if (isRecovery || activity == FacilityActivity.TEAM_BUILDING) {
+                (career.tilt - 10).coerceAtLeast(0)
+            } else {
+                career.tilt
+            }
+            val updated = career.copy(
+                actionPointsLeft = career.actionPointsLeft - 1,
+                energy = energyAfter,
+                teamChemistry = (career.teamChemistry + activity.chemistryDelta).coerceIn(10, 100),
+                morale = (career.morale + activity.moraleDelta).coerceIn(10, 100),
+                motivation = (career.motivation + activity.motivationDelta).coerceIn(10, 100),
+                form = (career.form + activity.formDelta).coerceIn(20, 100),
+                tilt = tiltAfter,
+                coachTrust = (career.coachTrust + if (activity == FacilityActivity.TACTICAL_MEETING) 4 else 1).coerceAtMost(100),
+                recoveryRate = (career.recoveryRate + activity.recoveryDelta).coerceIn(30, 100),
+                dailyLogCsv = appendDailyLog(career.dailyLogCsv, "${career.dayOfWeekShort}: ${activity.title}")
+            )
+            repository.updateCareer(updated)
+            postBanner("${activity.title}: химия +${activity.chemistryDelta}, мораль +${activity.moraleDelta}, форма +${activity.formDelta}.")
+        }
+    }
+
+    fun upgradeAgent(agent: AgentBlueprint) {
+        val career = activeCareer.value ?: return
+        if (agent.tier <= career.agentTier) {
+            postBanner("У тебя уже подключён агент этого или более высокого уровня.")
+            return
+        }
+        if (career.reputation < agent.minReputation) {
+            postBanner("Нужна репутация ${agent.minReputation}+ для контракта с ${agent.name}.")
+            return
+        }
+        if (career.money < agent.upgradeFee) {
+            postBanner("Недостаточно средств (гонорар $${agent.upgradeFee}).")
+            return
+        }
+        viewModelScope.launch {
+            val updated = career.copy(
+                money = career.money - agent.upgradeFee,
+                totalExpenses = career.totalExpenses + agent.upgradeFee,
+                agentName = agent.name,
+                agentTier = agent.tier,
+                reputation = (career.reputation + 3).coerceAtMost(100),
+                dailyLogCsv = appendDailyLog(career.dailyLogCsv, "${career.dayOfWeekShort}: Агент ${agent.name}")
+            )
+            repository.updateCareer(updated)
+            postBanner("Новый личный агент: ${agent.name} (+${agent.negotiationBonusPct}% к переговорам)!")
+        }
+    }
+
+    fun quickRest() {
+        val career = activeCareer.value ?: return
+        viewModelScope.launch {
+            val gain = (20 + career.recoveryRate / 8).coerceIn(18, 34)
+            val updated = career.copy(
+                energy = (career.energy + gain).coerceAtMost(100),
+                tilt = (career.tilt - 10).coerceAtLeast(0),
+                morale = (career.morale + 5).coerceAtMost(100),
+                motivation = (career.motivation + 4).coerceAtMost(100),
+                dailyLogCsv = appendDailyLog(career.dailyLogCsv, "${career.dayOfWeekShort}: Отдых +$gain% энергии")
+            )
+            repository.updateCareer(updated)
+            postBanner("Восстановление: +$gain% энергии, -10 тильта, +5 морали.")
+        }
+    }
+
+    fun advanceDay() {
+        val career = activeCareer.value ?: return
+        if (career.dayOfWeek >= 7) {
+            advanceToNextWeek()
+            return
+        }
+        viewModelScope.launch {
+            val nextDow = career.dayOfWeek + 1
+            var nextDay = career.inGameDay + 1
+            var nextMonth = career.inGameMonth
+            var nextYear = career.inGameYear
+            if (nextDay > 28) {
+                nextDay = 1
+                nextMonth += 1
+                if (nextMonth > 12) {
+                    nextMonth = 1
+                    nextYear += 1
+                }
+            }
+            val sleepRecovery = (10 + career.recoveryRate / 12).coerceIn(10, 20)
+            val updated = career.copy(
+                dayOfWeek = nextDow,
+                inGameDay = nextDay,
+                inGameMonth = nextMonth,
+                inGameYear = nextYear,
+                actionPointsLeft = (career.actionPointsLeft + 1).coerceAtMost(3),
+                energy = (career.energy + sleepRecovery).coerceAtMost(100),
+                tilt = (career.tilt - 3).coerceAtLeast(0),
+                dailyLogCsv = appendDailyLog(career.dailyLogCsv, "День $nextDow • восстановление")
+            )
+            repository.updateCareer(updated)
+            postBanner("${updated.dayOfWeekFull} (${updated.formattedDate}): +$sleepRecovery% энергии, доступно ${updated.actionPointsLeft}/3 AP.")
+        }
+    }
+
+    private fun appendDailyLog(existingCsv: String, entry: String): String {
+        val parts = existingCsv.split("|").filter { it.isNotBlank() }.toMutableList()
+        parts.add(0, entry)
+        return parts.take(6).joinToString("|")
+    }
+
     // =========================================================================
     // TEAM, CONTRACTS, TRIALS, BENCH & TRANSFERS
     // =========================================================================
@@ -733,16 +939,18 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            val leverage = (career.averageRating - 1.0f) * 60f + (career.reputation * 0.45f)
-            val chance = (44 + leverage).toInt().coerceIn(22, 88)
+            val agentBonus = GameCatalog.agentRoster.find { it.tier == career.agentTier }?.negotiationBonusPct ?: 8
+            val leverage = (career.averageRating - 1.0f) * 55f + (career.reputation * 0.4f) + agentBonus
+            val chance = (40 + leverage).toInt().coerceIn(25, 94)
             if (Random.nextInt(100) < chance) {
+                val salaryMult = 1.15f + (career.agentTier * 0.05f)
                 val bumped = offer.copy(
-                    weeklySalary = (offer.weeklySalary * 1.2f).roundToInt(),
-                    signingBonus = (offer.signingBonus * 1.15f).roundToInt(),
+                    weeklySalary = (offer.weeklySalary * salaryMult).roundToInt(),
+                    signingBonus = (offer.signingBonus * 1.18f).roundToInt(),
                     negotiatedOnce = true
                 )
                 repository.updateOffer(bumped)
-                postBanner("${offer.teamName} повысили предложение до $${bumped.weeklySalary}/нед!")
+                postBanner("Агент ${career.agentName} выбил повышение от ${offer.teamName}: $${bumped.weeklySalary}/нед!")
             } else {
                 repository.updateOffer(offer.copy(negotiatedOnce = true))
                 postBanner("${offer.teamName} отказали в повышении, базовый оффер остаётся в силе.")
@@ -857,7 +1065,50 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         _preMatchPrepOpen.value = false
     }
 
-    fun launch3DMatch(format: MatchFormat, gameplan: TacticalGameplan) {
+    fun completeMapVeto(mapId: String) {
+        val career = activeCareer.value ?: return
+        val mapName = GameCatalog.mapById(mapId).name
+        viewModelScope.launch {
+            repository.updateCareer(
+                career.copy(
+                    selectedMapVetoId = mapId,
+                    vetoCompletedWeek = career.week,
+                    nextMapId = mapId,
+                    dailyLogCsv = appendDailyLog(career.dailyLogCsv, "Вето: $mapName")
+                )
+            )
+            postBanner("Карта матча утверждена по вето: $mapName!")
+        }
+    }
+
+    fun completePrepStep(bit: Int, title: String) {
+        val career = activeCareer.value ?: return
+        if ((career.prepCompletedMask and bit) != 0) return
+        viewModelScope.launch {
+            val mapMap = career.mapMasteryMap().toMutableMap()
+            val targetMap = career.activeMatchMapId
+            if (bit == 4) {
+                mapMap[targetMap] = ((mapMap[targetMap] ?: 55) + 2).coerceAtMost(99)
+            }
+            val updated = career.copy(
+                prepCompletedMask = career.prepCompletedMask or bit,
+                demoPrepBonus = (career.demoPrepBonus + 3).coerceAtMost(18),
+                teamChemistry = (career.teamChemistry + if (bit == 2) 2 else 1).coerceAtMost(100),
+                form = (career.form + if (bit == 8) 3 else 1).coerceAtMost(100),
+                tilt = (career.tilt - if (bit == 8) 4 else 0).coerceAtLeast(0),
+                energy = (career.energy - 3).coerceAtLeast(10),
+                mapMasteryCsv = mapMap.entries.joinToString(",") { "${it.key}:${it.value}" }
+            )
+            repository.updateCareer(updated)
+            postBanner("Подготовка выполнена: «$title» (+тактический бонус к матчу).")
+        }
+    }
+
+    fun launch3DMatch(
+        format: MatchFormat,
+        gameplan: TacticalGameplan,
+        mapId: String = activeCareer.value?.activeMatchMapId ?: "mirage"
+    ) {
         val career = activeCareer.value ?: return
         val currentTeams = leagueTeams.value
         val opponent = currentTeams.find { it.teamId == career.currentOpponentTeamId }
@@ -866,6 +1117,10 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
         val db = _rosterDatabase.value
         val oppRecord = db.teams.find { it.teamId == opponent.teamId }
         val myRecord = db.teams.find { it.teamId == career.teamId }
+        val eventType = GameCatalog.eventTypeFor(
+            CompetitiveTier.fromLevel(career.teamTierLevel),
+            career.tournamentWinsInRun
+        )
 
         val match = Arena3DMatchEngine.createMatch(
             career = career,
@@ -874,7 +1129,10 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
             opponentRecord = oppRecord,
             myTeamRecord = myRecord,
             format = format,
-            gameplan = gameplan
+            gameplan = gameplan,
+            selectedMapId = mapId,
+            prepMask = career.prepCompletedMask,
+            eventType = eventType
         )
         _preMatchPrepOpen.value = false
         _active3DMatch.value = match
@@ -888,7 +1146,7 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 delay(50L)
                 val current = _active3DMatch.value ?: break
                 if (current.isMatchComplete) break
-                if (!current.isPaused) {
+                if (!current.isPaused && !current.isTacticalTimeoutOpen) {
                     _active3DMatch.value = Arena3DMatchEngine.step(current, 0.05f)
                 }
             }
@@ -908,6 +1166,22 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
     fun set3DCameraFocus(mode: CameraFocusMode) {
         val current = _active3DMatch.value ?: return
         _active3DMatch.value = current.copy(cameraFocus = mode)
+    }
+
+    fun openTacticalTimeout() {
+        val current = _active3DMatch.value ?: return
+        if (current.timeoutsLeft <= 0 || current.isMatchComplete) return
+        _active3DMatch.value = current.copy(isTacticalTimeoutOpen = true, isPaused = true)
+    }
+
+    fun applyTacticalTimeout(plan: TacticalGameplan) {
+        val current = _active3DMatch.value ?: return
+        _active3DMatch.value = Arena3DMatchEngine.applyTacticalTimeoutCall(current, plan)
+    }
+
+    fun dismissTacticalTimeout() {
+        val current = _active3DMatch.value ?: return
+        _active3DMatch.value = current.copy(isTacticalTimeoutOpen = false, isPaused = false)
     }
 
     fun fastSim3DMatch() {
@@ -1010,15 +1284,22 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
             val moraleDelta = if (isWin) 6 else -6
             val chemDelta = if (isWin) 3 else -2
 
+            val popDelta = if (isMvp) 5 else if (isWin) 3 else if (rating >= 1.1f) 1 else -1
+            val motDelta = if (isWin) 6 else -4
+            val nextEventType = GameCatalog.eventTypeFor(tier, winsInRun)
+
             val updatedCareer = career.copy(
                 money = career.money + prizeMoney,
                 totalPrizeMoney = career.totalPrizeMoney + prizeMoney,
                 energy = (career.energy - 22).coerceAtLeast(5),
                 tilt = match.liveTilt,
                 morale = (career.morale + moraleDelta).coerceIn(15, 100),
+                motivation = (career.motivation + motDelta).coerceIn(15, 100),
+                popularity = (career.popularity + popDelta).coerceIn(5, 100),
                 form = (career.form + formDelta).coerceIn(25, 100),
                 flowStreak = if (isWin && rating >= 1.10f) career.flowStreak + 1 else 0,
                 demoPrepBonus = 0,
+                prepCompletedMask = 0,
                 teamStatusName = newStatus,
                 trialMatchesLeft = newTrialLeft,
                 coachTrust = newCoachTrust,
@@ -1038,7 +1319,9 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 majorTrophies = majors,
                 weekMatchPlayed = true,
                 currentTournamentStage = nextStage,
-                tournamentWinsInRun = winsInRun
+                tournamentWinsInRun = winsInRun,
+                currentEventType = nextEventType.name,
+                dailyLogCsv = appendDailyLog(career.dailyLogCsv, "Матч ${match.playerScore}:${match.opponentScore} (${match.mapName})")
             )
 
             repository.updateCareer(updatedCareer)
@@ -1607,9 +1890,11 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 career.shortTermGoal
             }
 
+            val nextEventType = GameCatalog.eventTypeFor(tier, career.tournamentWinsInRun)
             val updated = career.copy(
                 season = nextSeason,
                 week = nextWeek,
+                dayOfWeek = 1,
                 inGameDay = nextDay,
                 inGameMonth = nextMonth,
                 inGameYear = nextYear,
@@ -1621,11 +1906,16 @@ class CareerViewModel(application: Application) : AndroidViewModel(application) 
                 energy = (career.energy + energyGain).coerceAtMost(100),
                 tilt = (career.tilt - (6 + bonuses.moraleResistBonus / 2)).coerceAtLeast(0),
                 form = (career.form + slumpPenalty).coerceIn(25, 100),
+                motivation = (career.motivation + if (career.energy < 25) -4 else 3).coerceIn(20, 100),
                 teamChemistry = (career.teamChemistry + conflictPenalty).coerceIn(15, 100),
                 shortTermGoal = refreshedGoal,
                 activeSponsorId = if (nextSponsorWeeks == 0) null else career.activeSponsorId,
                 sponsorWeeksLeft = nextSponsorWeeks,
                 weekMatchPlayed = false,
+                selectedMapVetoId = "",
+                vetoCompletedWeek = 0,
+                prepCompletedMask = 0,
+                currentEventType = nextEventType.name,
                 currentTournamentName = tourneyName,
                 currentOpponentTeamId = nextOpponent?.teamId ?: career.currentOpponentTeamId,
                 nextMapId = nextMap.id

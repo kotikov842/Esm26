@@ -10,7 +10,9 @@ enum class PlayerRole(
     ENTRY("Entry Fragger", "ENTRY", "Первым открывает плэнты, ломает оборону и создаёт пространство"),
     SUPPORT("Support", "SUPP", "Ослепляет врагов гранатами, разменивает тиммейтов и закрывает дыры"),
     LURKER("Lurker", "LURK", "Отрезает ротации, заходит в спину и решает тяжёлые клатчи"),
-    IGL("IGL (Капитан)", "IGL", "Координирует экономику, читает соперника и ведёт команду в раунде")
+    IGL("IGL (Капитан)", "IGL", "Координирует экономику, читает соперника и ведёт команду в раунде");
+
+    val title: String get() = displayName
 }
 
 enum class PlayStyle(
@@ -96,9 +98,9 @@ enum class GraphicsQuality(
     HIGH("Высокое", "Полное освещение, тени и максимум эффектов", true, 1.2f, 16)
 }
 
-enum class MatchFormat(val title: String, val mapsCount: Int) {
-    BO1("BO1 (MR12)", 1),
-    BO3("BO3 (Серия)", 3)
+enum class MatchFormat(val title: String, val mapsCount: Int, val subtitle: String) {
+    BO1("BO1 (MR12)", 1, "Один решающий матч до 13 раундов"),
+    BO3("BO3 (Серия)", 3, "Турнирная серия до 2 побед")
 }
 
 enum class TacticalGameplan(
@@ -385,24 +387,142 @@ object GameCatalog {
 
     fun tournamentCircuitName(tier: CompetitiveTier, season: Int, cycle: Int): String = when (tier) {
         CompetitiveTier.TIER_3 -> listOf(
-            "Regional Open Cup S$season",
+            "Regional Open Qualifier S$season",
             "CIS / EU Contenders LAN S$season",
-            "Qualifier Series S$season"
+            "Online Challenger Series S$season"
         )[cycle % 3]
         CompetitiveTier.TIER_2 -> listOf(
             "ESL Challenger League S$season",
-            "BLAST Rising Series S$season",
+            "BLAST Rising Online S$season",
             "Regional LAN Masters S$season"
         )[cycle % 3]
         CompetitiveTier.TIER_1 -> listOf(
             "ESL Pro League S$season",
-            "IEM Masters S$season",
-            "BLAST Premier Finals S$season"
+            "IEM Cologne / Masters S$season",
+            "BLAST Premier Finals LAN S$season"
         )[cycle % 3]
         CompetitiveTier.MAJOR -> listOf(
-            "CS2 Major Championship S$season",
-            "IEM Katowice / Cologne S$season",
-            "BLAST World Final S$season"
+            "CS2 Major Championship LAN S$season",
+            "IEM Katowice LAN S$season",
+            "BLAST World Final LAN S$season"
         )[cycle % 3]
     }
+
+    fun eventTypeFor(tier: CompetitiveTier, cycle: Int): TournamentEventType = when (tier) {
+        CompetitiveTier.TIER_3 -> listOf(
+            TournamentEventType.QUALIFIER,
+            TournamentEventType.REGIONAL,
+            TournamentEventType.ONLINE
+        )[cycle % 3]
+        CompetitiveTier.TIER_2 -> listOf(
+            TournamentEventType.ONLINE,
+            TournamentEventType.REGIONAL,
+            TournamentEventType.LAN_MAJOR
+        )[cycle % 3]
+        CompetitiveTier.TIER_1, CompetitiveTier.MAJOR -> TournamentEventType.LAN_MAJOR
+    }
+
+    val agentRoster: List<AgentBlueprint> = listOf(
+        AgentBlueprint(
+            tier = 1,
+            name = "Даниэль Тёрнер",
+            agency = "Apex Esports Representation",
+            quote = "«У нас есть несколько интересных предложений. Начнём с надёжного контракта и стабильной практики.»",
+            negotiationBonusPct = 8,
+            minReputation = 0,
+            upgradeFee = 0,
+            perk = "+8% к успеху переговоров и 1 скаут-поиск в неделю"
+        ),
+        AgentBlueprint(
+            tier = 2,
+            name = "Маркус Вебер",
+            agency = "Nordic Pro Sports Group",
+            quote = "«Клубы Тир-1 и Тир-2 следят за твоей статистикой. Выбьем бонусы за победы и защиту от скамейки.»",
+            negotiationBonusPct = 18,
+            minReputation = 42,
+            upgradeFee = 4500,
+            perk = "+18% к переговорам, повышенные зарплаты (+12%) и доступ к Тир-1/2 клубам"
+        ),
+        AgentBlueprint(
+            tier = 3,
+            name = "Елена Волкова",
+            agency = "Global Major Management",
+            quote = "«Твой бренд уже стоит дороже базовых ставок. Мы ведём переговоры напрямую с топ-10 организациями мира.»",
+            negotiationBonusPct = 30,
+            minReputation = 72,
+            upgradeFee = 12000,
+            perk = "+30% к переговорам, +20% к контрактам и приоритет на приглашения от Мейджор-клубов"
+        )
+    )
+
+    val adCampaigns: List<AdCampaignBlueprint> = listOf(
+        AdCampaignBlueprint("ad_chair", "Рекламный ролик кресел ErgoPro", "Короткая интеграция в соцсетях", 650, 180, 4, 8, 250),
+        AdCampaignBlueprint("ad_energy", "Амбассадор-кампания VoltRush", "Сторис + промокод для фанатов", 1250, 340, 6, 12, 1200),
+        AdCampaignBlueprint("ad_gpu", "Шоуматч и обзор NovaSilicon GPU", "Прямой эфир с демонстрацией FPS в CS2", 2400, 620, 9, 15, 3500),
+        AdCampaignBlueprint("ad_watch", "Фотосессия для AeroChrono LAN", "Премиум-кампания перед крупным турниром", 4600, 1100, 12, 18, 9000)
+    )
 }
+
+enum class TournamentEventType(
+    val title: String,
+    val badge: String,
+    val venue: String,
+    val isLan: Boolean,
+    val popularityBonus: Int
+) {
+    QUALIFIER("Открытая квалификация", "QUALIFIER", "Онлайн-серверы EU / CIS", false, 2),
+    REGIONAL("Региональный чемпионат", "REGIONAL", "Региональная студия", false, 4),
+    ONLINE("Онлайн-лига про-уровня", "ONLINE", "Официальная лига ESL / BLAST", false, 5),
+    LAN_MAJOR("Крупный LAN-турнир", "LAN ARENA", "Стадион со зрителями • Главная сцена", true, 10)
+}
+
+enum class FacilityActivity(
+    val title: String,
+    val wing: String,
+    val subtitle: String,
+    val energyCost: Int,
+    val chemistryDelta: Int,
+    val moraleDelta: Int,
+    val motivationDelta: Int,
+    val formDelta: Int,
+    val recoveryDelta: Int
+) {
+    TRAINING_ROOM("Тренировочная комната", "Буткемп • Зал ПК", "Совместный разбор раскидок и дуэли 2v2", 14, +4, +2, +3, +4, -4),
+    TEAM_SCRIM("Командный прак (Скрим)", "Праки 5v5", "Отработка выходов на плэнты и ретейков с составом", 18, +6, +3, +4, +5, -6),
+    INDIVIDUAL_DRILL("Индивидуальная сессия", "DM / Aim Zone", "Тонкая работа над позиционированием и реакцией", 12, +1, +1, +4, +5, -4),
+    TACTICAL_MEETING("Тактическое собрание", "Комната аналитика", "Разбор соперника с тренером и аналитиком", 8, +5, +2, +5, +3, 0),
+    RECOVERY_ZONE("Зона восстановления", "Физио и лаунж", "Сон, массаж, снятие усталости и тильта", 0, +1, +7, +5, +2, +16),
+    TEAM_BUILDING("Командный ужин", "Мероприятие клуба", "Укрепление отношений и снятие напряжения в составе", 6, +8, +10, +6, +1, +6)
+}
+
+data class AgentBlueprint(
+    val tier: Int,
+    val name: String,
+    val agency: String,
+    val quote: String,
+    val negotiationBonusPct: Int,
+    val minReputation: Int,
+    val upgradeFee: Int,
+    val perk: String
+)
+
+data class AdCampaignBlueprint(
+    val id: String,
+    val title: String,
+    val description: String,
+    val payout: Int,
+    val fanGain: Int,
+    val popularityGain: Int,
+    val energyCost: Int,
+    val minFans: Int
+)
+
+enum class DailyRoutineStep(val bit: Int, val title: String, val shortTitle: String) {
+    NEWS_CHECK(1, "Просмотр новостей и состояния", "Новости"),
+    SOLO_DRILL(2, "Индивидуальная тренировка", "Соло"),
+    TEAM_PRACTICE(4, "Командная тренировка", "Прак"),
+    TACTICAL_MEETING(8, "Тактическое собрание", "Тактика"),
+    REST_RECOVERY(16, "Отдых и восстановление", "Отдых"),
+    MATCH_PREP(32, "Подготовка и матч", "Матч")
+}
+

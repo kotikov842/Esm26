@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TournamentMatchEntity::class,
         CareerBackupEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -120,6 +120,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE careers ADD COLUMN dayOfWeek INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE careers ADD COLUMN motivation INTEGER NOT NULL DEFAULT 78")
+                db.execSQL("ALTER TABLE careers ADD COLUMN recoveryRate INTEGER NOT NULL DEFAULT 76")
+                db.execSQL("ALTER TABLE careers ADD COLUMN popularity INTEGER NOT NULL DEFAULT 24")
+                db.execSQL("ALTER TABLE careers ADD COLUMN agentName TEXT NOT NULL DEFAULT 'Даниэль Тёрнер'")
+                db.execSQL("ALTER TABLE careers ADD COLUMN agentTier INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE careers ADD COLUMN contractBuyoutClause INTEGER NOT NULL DEFAULT 1500")
+                db.execSQL("ALTER TABLE careers ADD COLUMN contractObligation TEXT NOT NULL DEFAULT 'Минимум 2 тренировки и 1 медиа-активность в неделю'")
+                db.execSQL("ALTER TABLE careers ADD COLUMN selectedMapVetoId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE careers ADD COLUMN vetoCompletedWeek INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE careers ADD COLUMN prepCompletedMask INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE careers ADD COLUMN currentEventType TEXT NOT NULL DEFAULT 'REGIONAL'")
+                db.execSQL("ALTER TABLE careers ADD COLUMN dailyLogCsv TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -127,7 +145,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "procircuit26_career.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance

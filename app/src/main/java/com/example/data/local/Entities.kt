@@ -94,9 +94,24 @@ data class CareerEntity(
     val trophiesCount: Int = 0,
     val majorTrophies: Int = 0,
 
+    // Weekly schedule, daily routine, tactical prep, Map Veto & LAN events (v4)
+    val dayOfWeek: Int = 1,
+    val motivation: Int = 78,
+    val recoveryRate: Int = 76,
+    val popularity: Int = 24,
+    val agentName: String = "Даниэль Тёрнер",
+    val agentTier: Int = 1,
+    val contractBuyoutClause: Int = 1500,
+    val contractObligation: String = "Минимум 2 тренировки и 1 медиа-активность в неделю",
+    val selectedMapVetoId: String = "",
+    val vetoCompletedWeek: Int = 0,
+    val prepCompletedMask: Int = 0,
+    val currentEventType: String = "REGIONAL",
+    val dailyLogCsv: String = "",
+
     // Weekly schedule & tournament state
     val weekMatchPlayed: Boolean = false,
-    val currentTournamentName: String = "Regional Open Cup S1",
+    val currentTournamentName: String = "Regional Open Qualifier S1",
     val currentTournamentStage: String = "Квалификация",
     val tournamentWinsInRun: Int = 0,
     val currentOpponentTeamId: String = "t3_cobalt_youth",
@@ -106,6 +121,13 @@ data class CareerEntity(
     val averageRating: Float
         get() = if (matchesPlayed == 0) 1.00f else totalRatingSum / matchesPlayed
 
+    /** Sports broadcast 10-point player score (e.g. 7.8) derived from OVR & HLTV Rating 2.1 */
+    val broadcastRating10: Float
+        get() = (((overallSkill / 12.2f) + (averageRating * 1.45f)) / 1.15f).coerceIn(5.2f, 9.9f)
+
+    val careerProgressPct: Int
+        get() = (((teamTierLevel - 1) * 20) + (overallSkill - 50).coerceAtLeast(0) / 2 + (trophiesCount * 5) + (majorTrophies * 12)).coerceIn(5, 100)
+
     val averageAdr: Float
         get() = if (matchesPlayed == 0) 72.0f else totalAdrSum / matchesPlayed
 
@@ -114,6 +136,15 @@ data class CareerEntity(
 
     val fatigue: Int
         get() = (100 - energy).coerceIn(0, 100)
+
+    val dayOfWeekShort: String
+        get() = listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС")[(dayOfWeek - 1).coerceIn(0, 6)]
+
+    val dayOfWeekFull: String
+        get() = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье")[(dayOfWeek - 1).coerceIn(0, 6)]
+
+    val activeMatchMapId: String
+        get() = if (selectedMapVetoId.isNotBlank() && vetoCompletedWeek == week) selectedMapVetoId else nextMapId
 
     val overallSkill: Int
         get() = ((aim + reflex + crosshairPlacement + sprayControl + movement +
@@ -156,6 +187,9 @@ data class CareerEntity(
 
     fun ownedEquipmentSet(): Set<String> =
         ownedEquipmentCsv.split(",").filter { it.isNotBlank() }.toSet()
+
+    fun dailyLogList(): List<String> =
+        dailyLogCsv.split("|").filter { it.isNotBlank() }
 }
 
 @Entity(tableName = "teammates")
